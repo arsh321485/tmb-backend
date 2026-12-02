@@ -21,7 +21,7 @@ CALLBACK_ID_ADD = "v2_tpreview_add_modal"
 CALLBACK_ID_EDIT = "v2_tpreview_edit_modal"
 
 ADD_CRIT_CHOICES = ["Critical", "High", "Med"]
-ADD_MODULE_CHOICES = ["Business Continuity", "Cybersecurity", "Privacy"]
+ADD_MODULE_CHOICES = ["Business Continuity", "Cybersecurity", "Privacy", "OT and ICS"]
 LIKELIHOOD_CHOICES = ["High", "Medium-High", "Medium", "Low-Medium", "Low"]
 
 
@@ -102,8 +102,8 @@ def build_review_card(team_id: str, active_module: str = "", active_page: int = 
 
     approved = profile.status == "approved"
 
-    module_icon = {"Business Continuity": ":arrows_counterclockwise:", "Cybersecurity": ":shield:", "Privacy": ":lock:"}
-    modules_present = [m for m in ADD_MODULE_CHOICES if any(t.get("module") == m for t in profile.threats)]
+    module_icon = {"Business Continuity": ":arrows_counterclockwise:", "Cybersecurity": ":shield:", "Privacy": ":lock:", "OT and ICS": ":gear:"}
+    modules_present = list(ADD_MODULE_CHOICES)
     if active_module not in modules_present:
         active_module = modules_present[0] if modules_present else ""
 
@@ -139,7 +139,7 @@ def build_review_card(team_id: str, active_module: str = "", active_page: int = 
         (t.get("label", ""), t.get("likelihood", "Medium"), t.get("business_impact", "Not specified"), t.get("default_crit", "Med"))
         for t in page_threats
     ]
-    active_module_icon = {"Business Continuity": "refresh", "Cybersecurity": "shield", "Privacy": "lock"}.get(active_module, "shield")
+    active_module_icon = {"Business Continuity": "refresh", "Cybersecurity": "shield", "Privacy": "lock", "OT and ICS": "gear"}.get(active_module, "shield")
     image_url = get_threat_profile_card_image_url(
         settings.BACKEND_URL, status_key, counts, image_threats,
         active_module=active_module, active_module_icon=active_module_icon,
@@ -219,7 +219,7 @@ def build_review_card(team_id: str, active_module: str = "", active_page: int = 
                     },
                     {
                         "type": "button",
-                        "text": {"type": "plain_text", "text": "Approve → Continue to Upload & Analysis", "emoji": True},
+                        "text": {"type": "plain_text", "text": "Approve → Continue to Teams", "emoji": True},
                         "action_id": "v2_tpreview_approve",
                         "value": "approve",
                         "style": "primary",
@@ -240,7 +240,7 @@ def build_review_card(team_id: str, active_module: str = "", active_page: int = 
                     },
                     {
                         "type": "button",
-                        "text": {"type": "plain_text", "text": "Continue → Upload & Analysis", "emoji": True},
+                        "text": {"type": "plain_text", "text": "Continue → Teams", "emoji": True},
                         "action_id": "v2_tpreview_continue",
                         "value": "continue",
                         "style": "primary",
@@ -423,19 +423,22 @@ def add_threat(team_id: str, label: str, module: str, default_crit: str, why: st
         suffix += 1
         key = f"{base_key}_{suffix}"
 
-    profile.threats.append(
-        {
-            "key": key,
-            "module": module if module in ADD_MODULE_CHOICES else "Cybersecurity",
-            "icon": ":shield:" if module == "Cybersecurity" else ":lock:",
-            "label": label,
-            "why": why or "Added by you.",
-            "likelihood": likelihood if likelihood in LIKELIHOOD_CHOICES else "Medium",
-            "business_impact": (business_impact or "Not specified -- added manually.").strip(),
-            "default_crit": default_crit if default_crit in ADD_CRIT_CHOICES else "Med",
-            "source": "custom",
-        }
-    )
+    resolved_module = module if module in ADD_MODULE_CHOICES else "Cybersecurity"
+    new_threat = {
+        "key": key,
+        "module": resolved_module,
+        "icon": {
+            "Cybersecurity": ":shield:", "Privacy": ":lock:",
+            "Business Continuity": ":arrows_counterclockwise:", "OT and ICS": ":gear:",
+        }.get(module, ":shield:"),
+        "label": label,
+        "why": why or "Added by you.",
+        "likelihood": likelihood if likelihood in LIKELIHOOD_CHOICES else "Medium",
+        "business_impact": (business_impact or "Not specified -- added manually.").strip(),
+        "default_crit": default_crit if default_crit in ADD_CRIT_CHOICES else "Med",
+        "source": "custom",
+    }
+    profile.threats.append(new_threat)
     profile.save()
 
 

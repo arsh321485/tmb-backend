@@ -370,6 +370,13 @@ class AIExerciseRun(me.Document):
     started_at = me.DateTimeField(required=False)
     ended_at = me.DateTimeField(required=False)
 
+    # Drill Report Narrator's output (plans/drill_report_narrator.py) --
+    # a plain-English summary written from this run's own real computed
+    # numbers only, generated once the drill is RUN_STATUS_COMPLETED and
+    # cached here so opening the Preparedness report again doesn't call
+    # the AI a second time for the same finished drill.
+    narrative_summary = me.StringField(required=False)
+
     created_at = me.DateTimeField(default=datetime.datetime.utcnow)
 
     meta = {"collection": "ai_exercise_runs", "ordering": ["-created_at"], "strict": False}
@@ -399,6 +406,15 @@ class AIDecisionResponse(me.Document):
     # set this.
     rto_impact_hours = me.FloatField(required=False)
     affected_service = me.StringField(required=False)
+
+    # Compliance Mapper (plans/compliance_mapper.py) -- computed in the
+    # background AFTER the real confirmation DM goes out (never blocks
+    # the live drill), so this is empty for a moment after answering and
+    # filled in by the time anyone opens the Preparedness report. Each
+    # entry is {"framework", "clause", "requirement", "status": "satisfied"
+    # | "at_risk", "note"} -- only ever clauses from that module's fixed,
+    # real APPROVED_RULES list, never an invented one.
+    compliance_notes = me.ListField(me.DictField(), default=list)
 
     slack_channel_id = me.StringField(required=False)
     slack_message_ts = me.StringField(required=False)

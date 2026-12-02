@@ -189,6 +189,72 @@ def _claim_event(event_id: str) -> bool:
 
 
 # ---------------------------------------------------------------------------
+# Interactivity -- this app's own Request URL for button clicks, set in the
+# Slack app dashboard under "Interactivity & Shortcuts" (separate from the
+# main app's api/interactivity/slack/, different signing secret). The real
+# yes/no and A/B/C buttons below POST here; typing the same words still
+# works too via chatbot_events/_handle_dm, so nothing already live breaks.
+# ---------------------------------------------------------------------------
+
+
+@csrf_exempt
+@require_POST
+def chatbot_interactivity(request):
+    try:
+        verify_slack_signature(request, secret=settings.SLACK_CHATBOT_SIGNING_SECRET)
+    except SlackSignatureError:
+        return JsonResponse({"error": "invalid_signature"}, status=401)
+
+    try:
+        payload = json.loads(request.POST.get("payload", "{}"))
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "invalid_json"}, status=400)
+
+    if payload.get("type") == "block_actions":
+        threading.Thread(target=_handle_block_action, args=(payload,), daemon=True).start()
+
+    return JsonResponse({"ok": True})
+
+
+def _handle_block_action(payload: dict) -> None:
+    actions = payload.get("actions") or []
+    if not actions:
+        return
+    action_id = actions[0].get("action_id", "")
+    user_id = payload.get("user", {}).get("id", "")
+    team_id = payload.get("team", {}).get("id", "")
+    response_url = payload.get("response_url", "")
+    bot_token = get_chatbot_bot_token(team_id)
+    if not (user_id and team_id and bot_token):
+        return
+
+    from cards.models_v2 import AIExerciseRun, RUN_STATUS_RUNNING
+
+    state = get_or_create_state(team_id, user_id)
+    run = AIExerciseRun.objects(team_id=team_id, status=RUN_STATUS_RUNNING).first()
+
+    if action_id == "cb_inject_yes" and state.pending == "awaiting_inject_confirm":
+        _ack_button_click(response_url, ":white_check_mark: Yes -- let's see some options.")
+        _offer_inject_options(state, run, user_id, bot_token)
+        return
+
+    if action_id == "cb_inject_no" and state.pending == "awaiting_inject_confirm":
+        state.pending = ""
+        state.save()
+        _ack_button_click(response_url, "No problem -- ask me anytime.")
+        return
+
+    if action_id.startswith("cb_inject_pick__") and state.pending == "awaiting_inject_choice":
+        label = action_id.removeprefix("cb_inject_pick__")
+        if state.run_id != str(run.id if run else ""):
+            _ack_button_click(response_url, ":no_entry_sign: That drill isn't running anymore.")
+            return
+        _ack_button_click(response_url, f":white_check_mark: Picked *{label}*.")
+        _apply_chosen_inject(state, run, label, user_id, team_id, bot_token)
+        return
+
+
+# ---------------------------------------------------------------------------
 # Conversation handling
 # ---------------------------------------------------------------------------
 
@@ -197,13 +263,66 @@ _NO_RE = re.compile(r"^\s*no?\s*[.!]?\s*$", re.IGNORECASE)
 _OPTION_RE = re.compile(r"^\s*([abc])\b", re.IGNORECASE)
 
 
-def _post_dm(user_id: str, text: str, bot_token: str) -> None:
+def _post_dm(user_id: str, text: str, bot_token: str, blocks: list | None = None) -> None:
     try:
         opened = _call("conversations.open", bot_token, users=user_id)
         channel_id = opened["channel"]["id"]
-        _call("chat.postMessage", bot_token, channel=channel_id, text=text)
+        kwargs = {"blocks": blocks} if blocks else {}
+        _call("chat.postMessage", bot_token, channel=channel_id, text=text, **kwargs)
     except SlackApiError:
         logger.exception("Chatbot: failed to DM %s", user_id)
+
+
+def _yesno_blocks(text: str) -> list:
+    """Real Yes/No buttons for the "want to inject something?" prompt --
+    typing yes/no still works too (_handle_dm's regex match), this is
+    just a real click target instead of making it mandatory to type."""
+    return [
+        {"type": "section", "text": {"type": "mrkdwn", "text": text}},
+        {
+            "type": "actions",
+            "elements": [
+                {"type": "button", "text": {"type": "plain_text", "text": ":white_check_mark: Yes", "emoji": True}, "action_id": "cb_inject_yes", "style": "primary", "value": "yes"},
+                {"type": "button", "text": {"type": "plain_text", "text": ":no_entry_sign: No", "emoji": True}, "action_id": "cb_inject_no", "value": "no"},
+            ],
+        },
+    ]
+
+
+def _pick_blocks(options: list) -> list:
+    """Real A/B/C buttons for the inject-options prompt -- same
+    typed-letter fallback stays live via _handle_dm's _OPTION_RE match."""
+    labels = ["A", "B", "C"]
+    blocks = [{"type": "section", "text": {"type": "mrkdwn", "text": ":zap: *New inject -- pick one:*"}}]
+    for label, opt in zip(labels, options):
+        blocks.append(
+            {
+                "type": "section",
+                "text": {"type": "mrkdwn", "text": f"*{label})* {opt.get('title', '')}\n{opt.get('inject_message', '')}"},
+            }
+        )
+    blocks.append(
+        {
+            "type": "actions",
+            "elements": [
+                {"type": "button", "text": {"type": "plain_text", "text": label, "emoji": True}, "action_id": f"cb_inject_pick__{label}", "value": label, "style": "primary"}
+                for label in labels[: len(options)]
+            ],
+        }
+    )
+    return blocks
+
+
+def _ack_button_click(response_url: str, text: str) -> None:
+    """Replaces the clicked message in place with a plain confirmation --
+    removes the buttons so the same prompt can't be double-clicked, same
+    reasoning as every other v2 card's _replace_message."""
+    if not response_url:
+        return
+    try:
+        requests.post(response_url, json={"text": text, "replace_original": True}, timeout=10)
+    except requests.RequestException:
+        logger.exception("Chatbot: failed to ack button click via response_url")
 
 
 def _handle_dm(event: dict, team_id: str, bot_token: str) -> None:
@@ -460,11 +579,9 @@ def _generate_answer(knowledge: dict, question: str) -> str | None:
         "colleague would. For each item, actually explain what it means and "
         "what it affects/impacts in plain language, using its real details "
         "-- never just repeat its label back as if that were the full "
-        "explanation. If currently_mid_inject_choice is true, never ask \"Want to inject "
-        "something?\" -- they are already mid-choice. Otherwise, only when "
-        "drill_currently_running is true, you may end by asking exactly "
-        "\"Want to inject something? (yes/no)\" -- if drill_currently_running "
-        "is false, never ask that, since there is no live drill to inject into."
+        "explanation. Never ask \"Want to inject something?\" yourself in any "
+        "form -- that is asked separately as a real Yes/No button, so adding "
+        "it to your own reply would just repeat the question."
     )
     return generate(prompt, system=system, max_tokens=300, temperature=0.3)
 
@@ -476,25 +593,32 @@ def _answer_status_question(run, user_id: str, team_id: str, question: str, bot_
         if run:
             overview = knowledge.get("current_drill_overview", {})
             reply = (
-                f"{overview.get('title', 'Drill')}: {overview.get('responded_count', 0)}/"
-                f"{overview.get('notified_count', 0)} people have responded so far. "
-                f"Want to inject something? (yes/no)"
+                f":bar_chart: *{overview.get('title', 'Drill')}*\n"
+                f"*{overview.get('responded_count', 0)}/{overview.get('notified_count', 0)}* people have responded so far."
             )
         else:
-            reply = "No drill is running right now for this team."
+            reply = ":no_entry_sign: No drill is running right now for this team."
 
-    if run:
+    _post_dm(user_id, reply, bot_token)
+
+    # A real Yes/No click, sent as its own follow-up message -- not baked
+    # into the AI's freeform reply, which can't carry a real button and
+    # would otherwise have to literally spell the answer phrase out
+    # (brittle: typo/rewording would silently drop the prompt entirely).
+    # Skipped mid-A/B/C-choice (handled in _handle_dm's block_actions
+    # case, not this path) since they're already being asked something.
+    if run and state.pending != "awaiting_inject_choice":
         state.pending = "awaiting_inject_confirm"
         state.run_id = str(run.id)
         state.save()
-    _post_dm(user_id, reply, bot_token)
+        _post_dm(user_id, "Want to inject something?", bot_token, blocks=_yesno_blocks("Want to inject something?"))
 
 
 def _offer_inject_options(state, run, user_id: str, bot_token: str) -> None:
     if not run:
         state.pending = ""
         state.save()
-        _post_dm(user_id, "That drill isn't running anymore.", bot_token)
+        _post_dm(user_id, ":no_entry_sign: That drill isn't running anymore.", bot_token)
         return
 
     scenario = run.scenario
@@ -513,7 +637,7 @@ def _offer_inject_options(state, run, user_id: str, bot_token: str) -> None:
     if not assigned_roles:
         state.pending = ""
         state.save()
-        _post_dm(user_id, "No roles are assigned yet in this workspace, so I can't address an inject to anyone.", bot_token)
+        _post_dm(user_id, ":no_entry_sign: No roles are assigned yet in this workspace, so I can't address an inject to anyone.", bot_token)
         return
 
     prompt = (
@@ -536,17 +660,13 @@ def _offer_inject_options(state, run, user_id: str, bot_token: str) -> None:
     if not options:
         state.pending = ""
         state.save()
-        _post_dm(user_id, "Couldn't come up with inject options right now -- try again shortly.", bot_token)
+        _post_dm(user_id, ":warning: Couldn't come up with inject options right now -- try again shortly.", bot_token)
         return
 
-    labels = ["A", "B", "C"]
-    lines = ["Pick one:"]
-    for label, opt in zip(labels, options):
-        lines.append(f"{label}) {opt.get('title', '')} -- {opt.get('inject_message', '')}")
     state.pending = "awaiting_inject_choice"
     state.offered_options = options[:3]
     state.save()
-    _post_dm(user_id, "\n".join(lines), bot_token)
+    _post_dm(user_id, "New inject -- pick one:", bot_token, blocks=_pick_blocks(options[:3]))
 
 
 def _parse_option_json(raw: str | None) -> list:
@@ -675,16 +795,15 @@ def _apply_chosen_inject(state, run, label: str, user_id: str, team_id: str, bot
     # one silently jump the real drill forward just because its AI-picked
     # role turned out to be unreachable.
     if not _resolve_recipient(team_id, role):
-        state.pending = ""
+        state.pending = "awaiting_inject_confirm"
+        state.run_id = str(run.id)
         state.offered_options = []
         state.save()
-        _post_dm(
-            user_id,
-            f"Nobody is currently assigned the \"{role}\" role in this "
-            f"workspace, so I can't deliver this -- the live drill hasn't "
-            f"been touched. Want to try again? (yes/no)",
-            bot_token,
+        msg = (
+            f":no_entry_sign: Nobody is currently assigned the *{role}* role in this "
+            f"workspace, so I can't deliver this -- the live drill hasn't been touched."
         )
+        _post_dm(user_id, msg, bot_token, blocks=_yesno_blocks(f"{msg}\nWant to try again?"))
         return
 
     # Reuses the real inject-delivery path (cards/ai_drill_v2.py) so this
@@ -753,14 +872,14 @@ def _apply_chosen_inject(state, run, label: str, user_id: str, team_id: str, bot
 
     worst_impact = max((o.get("rto_impact_hours") or 0 for o in decision_options), default=0)
     impact_note = (
-        f" If they choose poorly, this could add up to {worst_impact:g}h to recovery "
-        f"time (simulated for this drill only -- your real resilience map is unchanged)."
+        f"\n:warning: If they choose poorly, this could add up to *{worst_impact:g}h* to "
+        f"recovery time _(simulated for this drill only -- your real resilience map is unchanged)_."
         if worst_impact
         else ""
     )
     _post_dm(
         user_id,
-        f"Done -- sent \"{inject['title']}\" to {inject['target_role'] or 'the role'}, "
+        f":white_check_mark: *Sent:* \"{inject['title']}\"\n*To:* {inject['target_role'] or 'the role'} -- "
         f"with a real decision for them to answer.{impact_note}",
         bot_token,
     )

@@ -214,35 +214,71 @@ def build_run_status_card(run: AIExerciseRun, scenario: GeneratedScenario) -> di
         f"{scoring_value}\n{scoring_caption}",
     )
 
-    return {
-        "blocks": [
-            {"type": "image", "image_url": image_url, "alt_text": "The test is running"},
-            {
-                "type": "actions",
-                "elements": [
-                    {
-                        "type": "button",
-                        "text": {"type": "plain_text", "text": "Preparedness report", "emoji": True},
-                        "action_id": "v2_ai_drill_overview",
-                        "value": str(run.id),
-                    },
-                    {
-                        "type": "button",
-                        "text": {"type": "plain_text", "text": "Inject a scenario", "emoji": True},
-                        "action_id": "v2_live_inject",
-                        "value": "inject",
-                        "style": "danger",
-                    },
-                    {
-                        "type": "button",
-                        "text": {"type": "plain_text", "text": "Run another test", "emoji": True},
-                        "action_id": "v2_nav_jump__welcome",
-                        "value": "new",
-                    },
-                ],
+    blocks = [
+        {"type": "image", "image_url": image_url, "alt_text": "The test is running"},
+        {
+            "type": "actions",
+            "elements": [
+                {
+                    "type": "button",
+                    "text": {"type": "plain_text", "text": "Preparedness report", "emoji": True},
+                    "action_id": "v2_ai_drill_overview",
+                    "value": str(run.id),
+                },
+                {
+                    "type": "button",
+                    "text": {"type": "plain_text", "text": "Inject a scenario", "emoji": True},
+                    "action_id": "v2_live_inject",
+                    "value": "inject",
+                    "style": "danger",
+                },
+                {
+                    "type": "button",
+                    "text": {"type": "plain_text", "text": "Run another test", "emoji": True},
+                    "action_id": "v2_nav_jump__welcome",
+                    "value": "new",
+                },
+            ],
+        },
+    ]
+
+    # Reminds whoever's watching this screen that a plain-English answer
+    # is one DM away -- shown only while there's actually a live/
+    # scheduled drill to ask about, not once it's completed. A real
+    # section block (not "context"), which Slack renders small and gray
+    # -- too easy to miss against a dark card like this one.
+    if run.status in (RUN_STATUS_SCHEDULED, RUN_STATUS_RUNNING):
+        from django.conf import settings
+
+        blocks.append({"type": "divider"})
+        section = {
+            "type": "section",
+            "text": {
+                "type": "mrkdwn",
+                "text": ":speech_balloon: *Got a question about this drill?*",
             },
-        ]
-    }
+        }
+        # A real "url" button needs no interactivity handler at all -- Slack
+        # opens it client-side -- so this works even without a click target
+        # on the server. app_redirect falls back to "slack.com" (handled by
+        # chatbot/views.py's _slack_app_redirect) if the chatbot app id
+        # isn't configured, so this never renders a dead link.
+        if settings.SLACK_CHATBOT_APP_ID:
+            section["accessory"] = {
+                "type": "button",
+                "text": {"type": "plain_text", "text": "Open TestMyPlanAssistant", "emoji": True},
+                "url": f"https://slack.com/app_redirect?app={settings.SLACK_CHATBOT_APP_ID}&team={run.team_id}",
+                "action_id": "v2_open_chatbot_app",
+            }
+        blocks.append(section)
+        blocks.append(
+            {
+                "type": "context",
+                "elements": [{"type": "mrkdwn", "text": "DM it anytime from your Slack Apps sidebar -- it answers using this drill's real, live data."}],
+            }
+        )
+
+    return {"blocks": blocks}
 
 
 def start_run(
@@ -348,8 +384,47 @@ def build_drill_overview_card(run: AIExerciseRun) -> dict:
     data = drill_analytics.compute_overview(run)
     image_url = get_overview_image_url(settings.BACKEND_URL, data)
 
-    blocks = [
-        {"type": "image", "image_url": image_url, "alt_text": "Drill analytics overview"},
+    # Simulated RTO impact of ad-hoc chat-bot injects (chatbot/views.py's
+    # _generate_decision_options sets these two fields; ordinary scripted
+    # injects never do) -- shown automatically here, not only if someone
+    # asks the chat bot. Never touches the real, approved resilience map.
+    rto_responses = [
+        r for r in AIDecisionResponse.objects(run=run, rto_impact_hours__ne=None).order_by("-rto_impact_hours")
+        if r.chosen_option
+    ]
+    rto_hits = [
+        {"service": r.affected_service or "overall recovery", "hours": r.rto_impact_hours, "rating": r.rating or r.chosen_option}
+        for r in rto_responses
+    ]
+
+    # Compliance Mapper's output (plans/compliance_mapper.py) -- computed
+    # in the background right after each decision is answered, so this
+    # may still be empty for a decision answered moments ago. Only real,
+    # pre-approved clauses ever appear here (see that module's
+    # APPROVED_RULES), never an invented one.
+    compliance_responses = [r for r in AIDecisionResponse.objects(run=run) if r.compliance_notes]
+    compliance_hits = [note for r in compliance_responses for note in r.compliance_notes]
+
+    blocks = [{"type": "image", "image_url": image_url, "alt_text": "Drill analytics overview"}]
+
+    # Drill Report Narrator (plans/drill_report_narrator.py) -- only once
+    # the drill is actually finished (a running drill's numbers are still
+    # moving, so there's nothing final to summarize yet), and cached on
+    # the run so re-opening this report for the same finished drill
+    # doesn't call the AI again.
+    if run.status == RUN_STATUS_COMPLETED:
+        if not run.narrative_summary:
+            from plans.drill_report_narrator import narrate_drill
+
+            summary = narrate_drill(data, rto_hits, compliance_hits)
+            if summary:
+                run.narrative_summary = summary
+                run.save()
+        if run.narrative_summary:
+            blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": f":memo: *Summary:* {run.narrative_summary}"}})
+            blocks.append({"type": "divider"})
+
+    blocks.append(
         {
             "type": "actions",
             "elements": [
@@ -361,27 +436,50 @@ def build_drill_overview_card(run: AIExerciseRun) -> dict:
                     "style": "primary",
                 },
             ],
-        },
+        }
+    )
+    blocks.append(
         {
             "type": "context",
             "elements": [{"type": "mrkdwn", "text": "Preparedness compares planned with actual response time, summed across every team in the drill."}],
-        },
-    ]
+        }
+    )
 
-    # Simulated RTO impact of ad-hoc chat-bot injects (chatbot/views.py's
-    # _generate_decision_options sets these two fields; ordinary scripted
-    # injects never do) -- shown automatically here, not only if someone
-    # asks the chat bot. Never touches the real, approved resilience map.
-    rto_hits = [
-        r for r in AIDecisionResponse.objects(run=run, rto_impact_hours__ne=None).order_by("-rto_impact_hours")
-        if r.chosen_option
-    ]
     if rto_hits:
-        lines = ["*Simulated RTO impact (this drill only -- your real resilience map is unchanged):*"]
-        for r in rto_hits:
-            service = r.affected_service or "overall recovery"
-            lines.append(f"• *{service}*: +{r.rto_impact_hours:g}h -- from choosing \"{r.rating or r.chosen_option}\"")
+        blocks.append({"type": "divider"})
+        lines = [":stopwatch: *Simulated RTO impact* -- this drill only, your real resilience map is unchanged"]
+        for h in rto_hits:
+            lines.append(f"• *{h['service']}*: +{h['hours']:g}h -- from choosing \"{h['rating']}\"")
         blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "\n".join(lines)}})
+
+    if compliance_hits:
+        # The same real clause often gets matched by more than one
+        # decision in the same drill -- collapsed to one card per clause
+        # instead of repeating it, so this doesn't read as a wall of
+        # near-duplicate lines. An "at_risk" hit always wins the
+        # dedupe (more worth flagging than a repeat "satisfied").
+        by_clause: dict[tuple, dict] = {}
+        for note in compliance_hits:
+            key = (note["framework"], note["clause"])
+            existing = by_clause.get(key)
+            if existing is None or (note["status"] == "at_risk" and existing["status"] != "at_risk"):
+                by_clause[key] = note
+
+        blocks.append({"type": "divider"})
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": ":scales: *Compliance* -- matched against a fixed, real rule list for this drill's decisions"}})
+
+        shown = list(by_clause.values())[:6]
+        for note in shown:
+            icon = ":white_check_mark:" if note["status"] == "satisfied" else ":warning:"
+            blocks.append(
+                {
+                    "type": "section",
+                    "text": {"type": "mrkdwn", "text": f"{icon} *{note['framework']} {note['clause']}*\n{note['note']}"},
+                }
+            )
+        remaining = len(by_clause) - len(shown)
+        if remaining > 0:
+            blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": f"+{remaining} more clause{'s' if remaining != 1 else ''} touched this drill"}]})
 
     return {"blocks": blocks}
 
@@ -461,18 +559,30 @@ def _build_inject_card(run: AIExerciseRun, inject: dict, recipient: str, due_at=
     phases_present = [p for p in scenario.phases if any(i.get("phase") == p for i in scenario.injects)]
     active_phase = inject.get("phase", "")
     is_adhoc = str(inject.get("inject_id", "")).startswith("adhoc-")
-    # Ad-hoc injects (chatbot/views.py) are side developments, not part of
-    # the scripted sequence -- numbering them in with "DECISION X of Y"
-    # misleadingly counts them toward the drill's real total and makes an
-    # unanswered earlier scripted question look skipped. Count/number only
-    # the real scripted injects, and show a plain "INJECT" badge instead.
+    # Ad-hoc injects (chatbot/views.py) AND real scripted consequence
+    # injects (sent from scenario.consequence_injects after a poor
+    # answer) are both side developments, not part of the numbered main
+    # sequence -- numbering them in with "DECISION X of Y" misleadingly
+    # counts them toward the drill's real total and makes an unanswered
+    # earlier scripted question look skipped. Count/number only the real
+    # MAIN scripted injects, and show a plain "INJECT" badge on anything
+    # that isn't one of them.
+    #
+    # Confirmed live: this used to only check the "adhoc-" id prefix, so
+    # a real scripted consequence inject (its own real inject_id, e.g.
+    # "CN02-01") fell through to the "DECISION X of Y" numbering's
+    # default-to-1 fallback -- showing as a confusing, wrong "DECISION 1
+    # OF 8" on an informational, option-less follow-up message, right
+    # after the person had already answered several real decisions.
     main_injects_by_seq = sorted(
         (i for i in scenario.injects if not str(i.get("inject_id", "")).startswith("adhoc-")),
         key=lambda i: i.get("seq", 0),
     )
-    decision_number = next((idx + 1 for idx, i in enumerate(main_injects_by_seq) if i.get("inject_id") == inject.get("inject_id")), 1)
+    decision_number = next((idx + 1 for idx, i in enumerate(main_injects_by_seq) if i.get("inject_id") == inject.get("inject_id")), None)
+    is_side_inject = is_adhoc or decision_number is None
+    decision_number = decision_number or 1
     total_decisions = len(main_injects_by_seq)
-    badge_text = "⚡ INJECT" if is_adhoc else None
+    badge_text = "⚡ INJECT" if is_side_inject else None
     inject_message = inject.get("inject_message", "")
     decision_question = inject.get("decision_question", "")
     options = inject.get("options", [])
@@ -487,15 +597,18 @@ def _build_inject_card(run: AIExerciseRun, inject: dict, recipient: str, due_at=
     # the same message/screen as the new question -- sir's call: each
     # new decision card should be its own clean screen, not combined
     # with the history trail.
-    alt_text = f"Inject — {active_phase}" if is_adhoc else f"Decision {decision_number} of {total_decisions} — {active_phase}"
+    alt_text = f"Inject — {active_phase}" if is_side_inject else f"Decision {decision_number} of {total_decisions} — {active_phase}"
     blocks = [
         {"type": "image", "image_url": image_url, "alt_text": alt_text},
     ]
-    # Ad-hoc injects (chatbot/views.py's _apply_chosen_inject) aren't part
-    # of the drill as originally scripted -- label them clearly so the
-    # recipient knows this one was added mid-drill, not pre-planned.
-    if str(inject.get("inject_id", "")).startswith("adhoc-"):
+    # Label clearly so the recipient knows this one isn't a numbered main
+    # decision -- an ad-hoc inject (chatbot/views.py) was added mid-drill
+    # by a person; a scripted consequence is a real follow-up the
+    # scenario itself wrote in response to an earlier poor answer.
+    if is_adhoc:
         blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": "⚡ *INJECT* -- a new development added mid-drill"}]})
+    elif is_side_inject:
+        blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": "⚡ *FOLLOW-UP* -- a consequence of an earlier answer, not a new numbered decision"}]})
     if is_backup:
         blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": f":arrows_counterclockwise: {inject.get('title', 'Incident update')} — primary didn't respond in time"}]})
 
@@ -531,6 +644,23 @@ def _build_inject_card(run: AIExerciseRun, inject: dict, recipient: str, due_at=
     if elements:
         blocks.append({"type": "actions", "elements": elements})
     return {"blocks": blocks}
+
+
+def _map_response_compliance(response_id: str, question: str, action: str, team_id: str) -> None:
+    from .models_v2 import OrgProfile
+
+    try:
+        from plans.compliance_mapper import map_action_to_compliance
+
+        org = OrgProfile.objects(team_id=team_id).first() if team_id else None
+        matches = map_action_to_compliance(question, action, org.regulations if org else None)
+        if matches:
+            response = AIDecisionResponse.objects(id=response_id).first()
+            if response:
+                response.compliance_notes = matches
+                response.save()
+    except Exception:
+        logger.exception("Compliance mapping failed for response %s -- leaving it unmapped", response_id)
 
 
 def handle_decision(payload: dict, bot_token: str) -> None:
@@ -600,6 +730,21 @@ def handle_decision(payload: dict, bot_token: str) -> None:
             _call("chat.update", bot_token, channel=channel_id, ts=message_ts, **feedback_card)
         except SlackApiError:
             logger.exception("AI run %s: failed to update inject message with feedback", run.id)
+
+    # Compliance Mapper -- runs AFTER the confirmation above, in the
+    # background, so it never adds latency to the live drill. By the
+    # time anyone opens the Preparedness report, this is almost always
+    # already done; if it isn't yet, that decision just has no
+    # compliance notes shown for it, same as one the AI found no real
+    # clause match for.
+    if response:
+        import threading
+
+        threading.Thread(
+            target=_map_response_compliance,
+            args=(str(response.id), inject.get("decision_question", ""), opt.get("option_text", ""), run.team_id),
+            daemon=True,
+        ).start()
 
     # Confirmed live: a "Poor" answer with a consequence attached sent
     # that one informational DM and then the drill just stopped dead --
@@ -693,7 +838,19 @@ def escalate_overdue_ai_decisions() -> int:
                 if consequence:
                     _send_inject_dm(run, consequence, bot_token)
 
-            _fire_next_inject(run, bot_token)
+            # Confirmed live: a timed-out ad-hoc inject (chatbot/views.py)
+            # -- most commonly its own informational-only consequence
+            # message, which has no buttons so it can NEVER be answered
+            # and always eventually times out -- was unconditionally
+            # calling _fire_next_inject here, same bug class as
+            # handle_decision's answer path (already gated below). That
+            # resent the still-unresolved ad-hoc main pick sitting in
+            # scenario.injects at seq=current_seq+0.5, which itself timed
+            # out ~10 minutes later and did the same thing again --
+            # repeating every ~10 minutes for hours in a real run. Only a
+            # timed-out MAIN-sequence item should ever advance the drill.
+            if not str(response.inject_id).startswith("adhoc-"):
+                _fire_next_inject(run, bot_token)
 
         count += 1
 

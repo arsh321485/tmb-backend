@@ -5,7 +5,7 @@ paragraph, a stacked severity bar + legend, and the Sector/Region/
 Regulation/By-Module stat tiles. Same template-code approach as the
 other cards.
 
-The module tabs (Cybersecurity/Privacy), the criticality tabs
+The module tabs (Cybersecurity/Privacy/Business Continuity/OT and ICS), the criticality tabs
 (Critical/High/Med/Dropped), and every threat row below all stay real
 Slack elements -- not baked into this image, same reasoning as every
 other card with a genuine click target.

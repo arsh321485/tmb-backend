@@ -5,7 +5,7 @@ risk-count summary + active-module pill, and every threat as a compact
 row (category, a one-line impact description, likelihood, and a risk
 pill). Same template-code approach as the other cards.
 
-The module tabs (Cybersecurity/Privacy/Business Continuity) and the
+The module tabs (Cybersecurity/Privacy/Business Continuity/OT and ICS) and the
 action buttons (+ Add a threat / Edit / Approve) stay real Slack
 buttons underneath this image -- not baked into it, same reasoning as
 every other card with a genuine click target: Slack can't pin a button
@@ -25,7 +25,7 @@ from .card_image_common import (
 
 # Bump whenever render_threat_profile_card_image's drawing changes --
 # see get_threat_profile_card_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v9"
+_TEMPLATE_VERSION = "v10"
 
 # Maroon for Critical, red for High, orange for Medium -- three visibly
 # different colors instead of Critical/High sharing the same red.
@@ -116,7 +116,9 @@ def render_threat_profile_card_image(
         h = row_pad_y + 16 + len(cat_lines) * 28 + 6 + len(desc_lines) * 24 + row_pad_y
         row_heights.append(max(h, 90))
 
-    threats_h = sum(row_heights) + gap * max(0, len(threats) - 1)
+    empty_state_text = f"No {active_module} threats in this profile yet." if active_module and not threats else ""
+    empty_state_font = font(False, 18)
+    threats_h = (sum(row_heights) + gap * max(0, len(threats) - 1)) if threats else (36 if empty_state_text else 0)
 
     if status == "approved":
         status_text = "Approved — this is your organization's active threat profile."
@@ -194,6 +196,9 @@ def render_threat_profile_card_image(
         draw.text((mod_x0 + 12 + mod_icon_size + 8, y + 1), module_text, font=module_font, fill=_MODULE_PILL_FG)
 
     y += counts_h + gap
+
+    if not threats and empty_state_text:
+        draw.text((pad, y + 8), empty_state_text, font=empty_state_font, fill=MUTED)
 
     for i, (category, likelihood, impact, risk) in enumerate(threats):
         rh = row_heights[i]

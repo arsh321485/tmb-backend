@@ -862,7 +862,7 @@ def build_teams_card(state: dict, people: list, slack_team_id: str = "") -> dict
                     "type": "button",
                     "text": {
                         "type": "plain_text",
-                        "text": "→ Continue to Threat Profile",
+                        "text": "→ Continue to Threat Mapping",
                         "emoji": True,
                     },
                     "action_id": "v2_teams_continue",

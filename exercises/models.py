@@ -21,7 +21,7 @@ class Exercise(me.Document):
     """
 
     scenario_name = me.StringField(required=True)
-    module = me.StringField(required=False)  # "Cybersecurity" or "Privacy" -- which war-room-type channel this runs in
+    module = me.StringField(required=False)  # "Cybersecurity" / "Privacy" / "Business Continuity" / "OT and ICS" -- which war-room-type channel this runs in
     trigger_type = me.StringField(required=False)  # "now" / "sched" / "surprise"
 
     # When module actually carries a real plan_id (e.g. "RW-01") -- sir's

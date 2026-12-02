@@ -2,7 +2,7 @@
 TestMyPlan Threats Center -- sir's call: a separate, standalone entry
 point (own message, reached via /testmyplan threats, not a step in the
 Welcome -> ... -> Trigger nav bar) that shows the org's threats only up
-to Threat level -- Module (Cybersecurity / Privacy) -> Criticality
+to Threat level -- Module (Cybersecurity / Privacy / Business Continuity / OT and ICS) -> Criticality
 (Critical / High / Med) -> Threat -- with no Incident/Cause/Phase/
 Scenario drill-down here. One button, "Launch Test", hands off into the
 existing full Threat Profile card (threats_v2_data.build_org_threats_card)
@@ -16,7 +16,7 @@ threats_v2_data.py so both cards stay in sync with one source of truth.
 from .slack_client import SlackApiError, _call
 from .threats_v2_data import CRIT_EMOJI, CRIT_OPTIONS, MODULES, THREATS
 
-MODULE_ICON = {"Cybersecurity": ":shield:", "Privacy": ":lock:"}
+MODULE_ICON = {"Cybersecurity": ":shield:", "Privacy": ":lock:", "Business Continuity": ":arrows_counterclockwise:", "OT and ICS": ":gear:"}
 
 CHANNEL_NAME = "testmyplan-threats-center"
 

@@ -252,15 +252,9 @@ def handle_block_action_v2(payload: dict) -> None:
 
     if action_id == "v2_tpreview_approve":
         from . import threat_profile_review_v2
-        from .bia_upload_v2_data import build_bia_question_card, _latest_plan
 
         threat_profile_review_v2.approve_profile(slack_team_id)
-        if slack_team_id and _latest_plan(slack_team_id) is not None:
-            _redraw_bia_upload(response_url, slack_team_id, top_channel_id, top_message_ts, current_user_id, bot_token)
-        else:
-            _replace_message(response_url, with_nav_bar_v2(build_bia_question_card(), "bia_upload"))
-            if slack_team_id and top_channel_id and top_message_ts:
-                persistence_v2.save_bia_upload_card_location(slack_team_id, top_channel_id, top_message_ts)
+        _redraw_teams(response_url, bot_token, persistence_v2.load_teams_state(slack_team_id), slack_team_id, top_channel_id, top_message_ts)
         return
 
     if action_id == "v2_tpreview_continue":
@@ -268,14 +262,7 @@ def handle_block_action_v2(payload: dict) -> None:
         # already-approved profile -- sir's call: without this, getting
         # back here (e.g. via the nav bar) left no way forward except
         # Edit again -> Approve, even though nothing needed re-approving.
-        from .bia_upload_v2_data import build_bia_question_card, _latest_plan
-
-        if slack_team_id and _latest_plan(slack_team_id) is not None:
-            _redraw_bia_upload(response_url, slack_team_id, top_channel_id, top_message_ts, current_user_id, bot_token)
-        else:
-            _replace_message(response_url, with_nav_bar_v2(build_bia_question_card(), "bia_upload"))
-            if slack_team_id and top_channel_id and top_message_ts:
-                persistence_v2.save_bia_upload_card_location(slack_team_id, top_channel_id, top_message_ts)
+        _redraw_teams(response_url, bot_token, persistence_v2.load_teams_state(slack_team_id), slack_team_id, top_channel_id, top_message_ts)
         return
 
     if action_id == "v2_tpreview_reopen":
@@ -871,19 +858,16 @@ def handle_block_action_v2(payload: dict) -> None:
         _redraw_admins(response_url, bot_token, current_user_id, state)
         return
 
-    # "Continue" on Admins -- advances to Threat Approval (Agent 1)
-    # instead of straight to BIA/BCP upload, since the threat profile
-    # only needs the sign-up form data, not an uploaded plan.
+    # "Continue" on Admins -- advances to Upload & Analysis (BIA/BCP upload).
     if action_id == "v2_admins_done":
-        from . import threat_profile_review_v2
+        from .bia_upload_v2_data import build_bia_question_card, _latest_plan
 
-        _replace_message(
-            response_url,
-            with_nav_bar_v2(threat_profile_review_v2.build_review_card(slack_team_id, active_module=threat_profile_review_v2.read_active_module(message_blocks)), "threat_review"),
-            bot_token=bot_token,
-            channel_id=top_channel_id,
-            message_ts=top_message_ts,
-        )
+        if slack_team_id and _latest_plan(slack_team_id) is not None:
+            _redraw_bia_upload(response_url, slack_team_id, top_channel_id, top_message_ts, current_user_id, bot_token)
+        else:
+            _replace_message(response_url, with_nav_bar_v2(build_bia_question_card(), "bia_upload"))
+            if slack_team_id and top_channel_id and top_message_ts:
+                persistence_v2.save_bia_upload_card_location(slack_team_id, top_channel_id, top_message_ts)
         return
 
     # Clicking the "Upload & Analysis" nav tab directly still jumps
@@ -1015,32 +999,37 @@ def handle_block_action_v2(payload: dict) -> None:
         if plan is not None and plan.resilience_map_status != "approved":
             plan.resilience_map_status = "approved"
             plan.save()
-        # Nav order is Upload & Analysis -> Teams -> Threat Profile, so
-        # Approve continues to Teams next, not straight to Threat Profile.
+        # Nav order is Upload & Analysis -> Threat Profile -> Teams, so
+        # Approve continues to Threat Profile next.
         #
-        # Posts Teams as a NEW message instead of editing this one in
-        # place -- sir's call: editing in place keeps the viewer's
-        # scroll position wherever they clicked (often partway down a
-        # long card), a real Slack client behavior the API can't
+        # Posts Threat Profile as a NEW message instead of editing this
+        # one in place -- sir's call: editing in place keeps the
+        # viewer's scroll position wherever they clicked (often partway
+        # down a long card), a real Slack client behavior the API can't
         # override. A new message pulls Slack's scroll down to it,
         # landing at its own top instead. Falls back to the old
         # in-place edit if the repost itself fails for any reason.
+        from . import threat_profile_review_v2
+
         try:
             from .slack_client import SlackApiError, _call
 
-            people = get_workspace_people(bot_token)
-            teams_card = with_nav_bar_v2(build_teams_card(persistence_v2.load_teams_state(slack_team_id), people, slack_team_id=slack_team_id), "teams")
-            new_msg = _call("chat.postMessage", bot_token, channel=top_channel_id, **teams_card)
+            review_card = with_nav_bar_v2(threat_profile_review_v2.build_review_card(slack_team_id), "threat_review")
+            new_msg = _call("chat.postMessage", bot_token, channel=top_channel_id, **review_card)
             new_ts = new_msg.get("ts", "")
             if not new_ts:
                 raise SlackApiError("no ts returned")
             if top_message_ts:
                 _call("chat.delete", bot_token, channel=top_channel_id, ts=top_message_ts)
-            if slack_team_id:
-                persistence_v2.save_teams_card_location(slack_team_id, top_channel_id, new_ts)
         except SlackApiError:
-            logger.exception("Couldn't repost Teams as a new message for team %s -- falling back to in-place edit", slack_team_id)
-            _redraw_teams(response_url, bot_token, persistence_v2.load_teams_state(slack_team_id), slack_team_id, top_channel_id, top_message_ts)
+            logger.exception("Couldn't repost Threat Profile as a new message for team %s -- falling back to in-place edit", slack_team_id)
+            _replace_message(
+                response_url,
+                with_nav_bar_v2(threat_profile_review_v2.build_review_card(slack_team_id), "threat_review"),
+                bot_token=bot_token,
+                channel_id=top_channel_id,
+                message_ts=top_message_ts,
+            )
         return
 
     if action_id == "v2_nav_jump__teams":
@@ -1599,8 +1588,8 @@ def handle_block_action_v2(payload: dict) -> None:
     if action_id in ("v2_teams_continue", "v2_teams_done"):
         # v2_teams_continue replaces the old v2_teams_done button (sir's
         # call -- old one stopped responding in Slack, fresh action_id to
-        # rule out a stale/cached button). Goes straight to Threat Profile,
-        # matching the nav order (Teams -> Threat Profile -> TestMyPlan).
+        # rule out a stale/cached button). Goes straight to Threat Mapping,
+        # matching the nav order (Teams -> Threat Mapping -> TestMyPlan).
         # Calls _redraw_threats directly (not a reassign-and-fallthrough)
         # because the "v2_nav_jump__org_threats" check this used to fall
         # into sits EARLIER in this file (line ~550) than this handler --

@@ -43,13 +43,15 @@ THREATS = [
     },
 ]
 
-MODULES = ["Cybersecurity", "Privacy"]
+MODULES = ["Cybersecurity", "Privacy", "Business Continuity", "OT and ICS"]
 
 # Threats an admin can add if the generated profile missed something --
 # same catalog as the mockup (new slack design/js/data.js's extraThreats).
 EXTRA_THREATS = {
     "Cybersecurity": ["Supply-chain compromise", "Denial of service", "Nation-state intrusion", "OT / medical-device attack"],
     "Privacy": ["Cross-border transfer failure", "Consent & lawful-basis failure", "Retention breach"],
+    "Business Continuity": ["Key supplier/data-center outage", "Facility unusable", "Critical third-party service failure"],
+    "OT and ICS": ["Compromised PLC/SCADA", "Unsafe automated shutdown", "Safety-interlock failure"],
 }
 
 CRIT_OPTIONS = ["Critical", "High", "Med", "Dropped"]
@@ -277,7 +279,7 @@ def build_org_threats_card(state: dict, profile: dict | None = None, team_id: st
 
     from .threat_map_header_card_image import get_threat_map_header_image_url
 
-    _module_short = {"Cybersecurity": "Cyber", "Privacy": "Privacy"}
+    _module_short = {"Cybersecurity": "Cyber", "Privacy": "Privacy", "Business Continuity": "BC", "OT and ICS": "OT/ICS"}
     module_bits = []
     for module in MODULES:
         mod_fixed_count = [t for t in threats if t["module"] == module]
@@ -303,7 +305,7 @@ def build_org_threats_card(state: dict, profile: dict | None = None, team_id: st
     # auto-selecting "the first one" so the card doesn't dump every level
     # on screen before the admin has actually drilled in.
     active_module = state.get("active_module")
-    module_icon = {"Cybersecurity": ":shield:", "Privacy": ":lock:"}
+    module_icon = {"Cybersecurity": ":shield:", "Privacy": ":lock:", "Business Continuity": ":arrows_counterclockwise:", "OT and ICS": ":gear:"}
 
     # Sub-tabs like the Teams card's tier tabs -- one module shown at a
     # time instead of both stacked, each tab labeled with its own kept count.

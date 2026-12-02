@@ -485,7 +485,7 @@ def build_bia_upload_card(team_id: str, user_id: str = "", bot_token: str = "") 
                     },
                     {
                         "type": "button",
-                        "text": {"type": "plain_text", "text": "→ Continue to Teams", "emoji": True},
+                        "text": {"type": "plain_text", "text": "→ Continue to Threat Profile", "emoji": True},
                         "action_id": "v2_ai_approve",
                         "style": "primary",
                     },
