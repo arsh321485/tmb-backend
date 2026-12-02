@@ -391,6 +391,15 @@ class AIDecisionResponse(me.Document):
     rating = me.StringField(required=False)
     triggers_inject = me.StringField(required=False)
 
+    # Simulated-only (B16/chatbot ad-hoc injects): the estimated extra
+    # recovery hours this specific choice would cost, and which resilience
+    # map service it's estimated against -- a "this may affect RTO by N
+    # hours" read for that drill's own report, never a write to the real
+    # resilience map data. Empty for ordinary scripted injects that don't
+    # set this.
+    rto_impact_hours = me.FloatField(required=False)
+    affected_service = me.StringField(required=False)
+
     slack_channel_id = me.StringField(required=False)
     slack_message_ts = me.StringField(required=False)
 

@@ -348,27 +348,42 @@ def build_drill_overview_card(run: AIExerciseRun) -> dict:
     data = drill_analytics.compute_overview(run)
     image_url = get_overview_image_url(settings.BACKEND_URL, data)
 
-    return {
-        "blocks": [
-            {"type": "image", "image_url": image_url, "alt_text": "Drill analytics overview"},
-            {
-                "type": "actions",
-                "elements": [
-                    {
-                        "type": "button",
-                        "text": {"type": "plain_text", "text": "Team breakdown", "emoji": True},
-                        "action_id": "v2_ai_drill_team_breakdown",
-                        "value": str(run.id),
-                        "style": "primary",
-                    },
-                ],
-            },
-            {
-                "type": "context",
-                "elements": [{"type": "mrkdwn", "text": "Preparedness compares planned with actual response time, summed across every team in the drill."}],
-            },
-        ]
-    }
+    blocks = [
+        {"type": "image", "image_url": image_url, "alt_text": "Drill analytics overview"},
+        {
+            "type": "actions",
+            "elements": [
+                {
+                    "type": "button",
+                    "text": {"type": "plain_text", "text": "Team breakdown", "emoji": True},
+                    "action_id": "v2_ai_drill_team_breakdown",
+                    "value": str(run.id),
+                    "style": "primary",
+                },
+            ],
+        },
+        {
+            "type": "context",
+            "elements": [{"type": "mrkdwn", "text": "Preparedness compares planned with actual response time, summed across every team in the drill."}],
+        },
+    ]
+
+    # Simulated RTO impact of ad-hoc chat-bot injects (chatbot/views.py's
+    # _generate_decision_options sets these two fields; ordinary scripted
+    # injects never do) -- shown automatically here, not only if someone
+    # asks the chat bot. Never touches the real, approved resilience map.
+    rto_hits = [
+        r for r in AIDecisionResponse.objects(run=run, rto_impact_hours__ne=None).order_by("-rto_impact_hours")
+        if r.chosen_option
+    ]
+    if rto_hits:
+        lines = ["*Simulated RTO impact (this drill only -- your real resilience map is unchanged):*"]
+        for r in rto_hits:
+            service = r.affected_service or "overall recovery"
+            lines.append(f"• *{service}*: +{r.rto_impact_hours:g}h -- from choosing \"{r.rating or r.chosen_option}\"")
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "\n".join(lines)}})
+
+    return {"blocks": blocks}
 
 
 def build_drill_team_breakdown_card(run: AIExerciseRun) -> dict:
@@ -445,16 +460,26 @@ def _build_inject_card(run: AIExerciseRun, inject: dict, recipient: str, due_at=
     scenario = run.scenario
     phases_present = [p for p in scenario.phases if any(i.get("phase") == p for i in scenario.injects)]
     active_phase = inject.get("phase", "")
-    injects_by_seq = sorted(scenario.injects, key=lambda i: i.get("seq", 0))
-    decision_number = next((idx + 1 for idx, i in enumerate(injects_by_seq) if i.get("inject_id") == inject.get("inject_id")), 1)
-    total_decisions = len(injects_by_seq)
+    is_adhoc = str(inject.get("inject_id", "")).startswith("adhoc-")
+    # Ad-hoc injects (chatbot/views.py) are side developments, not part of
+    # the scripted sequence -- numbering them in with "DECISION X of Y"
+    # misleadingly counts them toward the drill's real total and makes an
+    # unanswered earlier scripted question look skipped. Count/number only
+    # the real scripted injects, and show a plain "INJECT" badge instead.
+    main_injects_by_seq = sorted(
+        (i for i in scenario.injects if not str(i.get("inject_id", "")).startswith("adhoc-")),
+        key=lambda i: i.get("seq", 0),
+    )
+    decision_number = next((idx + 1 for idx, i in enumerate(main_injects_by_seq) if i.get("inject_id") == inject.get("inject_id")), 1)
+    total_decisions = len(main_injects_by_seq)
+    badge_text = "⚡ INJECT" if is_adhoc else None
     inject_message = inject.get("inject_message", "")
     decision_question = inject.get("decision_question", "")
     options = inject.get("options", [])
     option_texts = [opt.get("option_text", "") for opt in options]
     image_url = get_decision_card_image_url(
         settings.BACKEND_URL, phases_present, active_phase, decision_number, total_decisions,
-        inject_message, decision_question, option_texts,
+        inject_message, decision_question, option_texts, badge_text,
     )
 
     # Confirmed live: each new question used to arrive bundled together
@@ -462,9 +487,15 @@ def _build_inject_card(run: AIExerciseRun, inject: dict, recipient: str, due_at=
     # the same message/screen as the new question -- sir's call: each
     # new decision card should be its own clean screen, not combined
     # with the history trail.
+    alt_text = f"Inject — {active_phase}" if is_adhoc else f"Decision {decision_number} of {total_decisions} — {active_phase}"
     blocks = [
-        {"type": "image", "image_url": image_url, "alt_text": f"Decision {decision_number} of {total_decisions} — {active_phase}"},
+        {"type": "image", "image_url": image_url, "alt_text": alt_text},
     ]
+    # Ad-hoc injects (chatbot/views.py's _apply_chosen_inject) aren't part
+    # of the drill as originally scripted -- label them clearly so the
+    # recipient knows this one was added mid-drill, not pre-planned.
+    if str(inject.get("inject_id", "")).startswith("adhoc-"):
+        blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": "⚡ *INJECT* -- a new development added mid-drill"}]})
     if is_backup:
         blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": f":arrows_counterclockwise: {inject.get('title', 'Incident update')} — primary didn't respond in time"}]})
 
@@ -494,7 +525,11 @@ def _build_inject_card(run: AIExerciseRun, inject: dict, recipient: str, due_at=
                 "value": value,
             }
         )
-    blocks.append({"type": "actions", "elements": elements})
+    # Slack rejects an "actions" block with zero buttons (invalid_blocks) --
+    # an ad-hoc, options-less inject (chatbot/views.py's _apply_chosen_inject)
+    # is informational only, so there's nothing to attach here.
+    if elements:
+        blocks.append({"type": "actions", "elements": elements})
     return {"blocks": blocks}
 
 
@@ -531,6 +566,13 @@ def handle_decision(payload: dict, bot_token: str) -> None:
         response.score = opt.get("score")
         response.rating = opt.get("rating")
         response.triggers_inject = opt.get("triggers_inject", "-")
+        # Only ad-hoc chatbot injects set these on their options; ordinary
+        # scripted injects simply don't have the key, so this is a no-op
+        # for them.
+        if "rto_impact_hours" in opt:
+            response.rto_impact_hours = opt.get("rto_impact_hours")
+        if "affected_service" in opt:
+            response.affected_service = opt.get("affected_service")
         response.responded_at = responded_at
         response.save()
 
@@ -549,7 +591,10 @@ def handle_decision(payload: dict, bot_token: str) -> None:
     image_url = get_decision_confirm_card_image_url(
         settings.BACKEND_URL, letter, opt.get("option_text", ""), role_label, time_to_decide, "Arrives when the team is ready",
     )
-    feedback_card = {"blocks": [{"type": "image", "image_url": image_url, "alt_text": "Your answer is in"}]}
+    feedback_blocks = [{"type": "image", "image_url": image_url, "alt_text": "Your answer is in"}]
+    if str(inject.get("inject_id", "")).startswith("adhoc-"):
+        feedback_blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": "⚡ *INJECT* -- this was a new development added mid-drill, not part of the original plan"}]})
+    feedback_card = {"blocks": feedback_blocks}
     if channel_id and message_ts and bot_token:
         try:
             _call("chat.update", bot_token, channel=channel_id, ts=message_ts, **feedback_card)
@@ -569,7 +614,13 @@ def handle_decision(payload: dict, bot_token: str) -> None:
         if consequence:
             _send_inject_dm(run, consequence, bot_token)
 
-    _fire_next_inject(run, bot_token)
+    # An ad-hoc inject (chatbot/views.py) is a side development, not the
+    # drill's own main sequence -- answering it must NOT advance/resend
+    # the main sequence, especially while an earlier main question is
+    # still sitting unanswered. Only a main-sequence answer should ever
+    # call _fire_next_inject.
+    if not str(inject_id).startswith("adhoc-"):
+        _fire_next_inject(run, bot_token)
 
 
 def escalate_overdue_ai_decisions() -> int:

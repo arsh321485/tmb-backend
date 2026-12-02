@@ -212,6 +212,13 @@ def slack_callback(request):
     if is_new_workspace:
         _attach_pending_org_profile(request, team_id)
         _finish_new_workspace_onboarding(team_id, authed_user_id, bot_token)
+        # Chain straight into the second Slack app's own "Allow" screen --
+        # same workspace, no form again. Slack already knows who they are,
+        # so this is just one more consent click, not a repeat sign-up.
+        if settings.SLACK_CHATBOT_CLIENT_ID:
+            from chatbot.views import chatbot_install
+
+            return chatbot_install(request)
 
     # Existing workspace: nothing new to set up, straight into Slack.
     return HttpResponseRedirect(_slack_app_redirect_url(team_id))

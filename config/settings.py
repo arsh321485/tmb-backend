@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     "cards",
     "teams_portal",
     "scenario_portal",
+    "chatbot",
 ]
 
 MIDDLEWARE = [
@@ -132,6 +133,18 @@ SLACK_SIGNING_SECRET = config("SLACK_SIGNING_SECRET", default="")
 # install flow) instead of a single shared token. Kept only so a one-off
 # script can bootstrap the very first Workspace record from it if needed.
 SLACK_BOT_TOKEN = config("SLACK_BOT_TOKEN", default="")
+
+# --- Chatbot (second Slack app: plain-English drill-status chat) ---
+# A genuinely separate Slack app -- its own client id/secret/signing
+# secret/app id, from its own entry in api.slack.com/apps. Never shares
+# credentials with the main SLACK_* settings above.
+SLACK_CHATBOT_CLIENT_ID = config("SLACK_CHATBOT_CLIENT_ID", default="")
+SLACK_CHATBOT_CLIENT_SECRET = config("SLACK_CHATBOT_CLIENT_SECRET", default="")
+SLACK_CHATBOT_APP_ID = config("SLACK_CHATBOT_APP_ID", default="")
+SLACK_CHATBOT_REDIRECT_URI = config(
+    "SLACK_CHATBOT_REDIRECT_URI", default=f"{BACKEND_URL}/api/chatbot/install/callback/"
+)
+SLACK_CHATBOT_SIGNING_SECRET = config("SLACK_CHATBOT_SIGNING_SECRET", default="")
 
 # --- Microsoft Teams (Azure AD) OAuth ---
 TEAMS_CLIENT_ID = config("TEAMS_CLIENT_ID", default="")

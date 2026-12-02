@@ -42,7 +42,7 @@ _LETTERS = "ABCDEFG"
 
 def render_decision_card_image(
     phases: list[str], active_phase: str, decision_number: int, total_decisions: int,
-    inject_message: str, decision_question: str, options: list[str],
+    inject_message: str, decision_question: str, options: list[str], badge_text: str | None = None,
 ) -> bytes:
     width = 1200
     pad = 56
@@ -77,7 +77,7 @@ def render_decision_card_image(
     draw = ImageDraw.Draw(img)
 
 
-    badge_text = f"DECISION {decision_number} OF {total_decisions}"
+    badge_text = badge_text or f"DECISION {decision_number} OF {total_decisions}"
     badge_font = font(True, 16)
     badge_tw = draw.textlength(badge_text, font=badge_font)
     badge_w = badge_tw + 56
@@ -142,19 +142,19 @@ def render_decision_card_image(
 
 def get_decision_card_image_url(
     backend_url: str, phases: list[str], active_phase: str, decision_number: int, total_decisions: int,
-    inject_message: str, decision_question: str, options: list[str],
+    inject_message: str, decision_question: str, options: list[str], badge_text: str | None = None,
 ) -> str:
     # _TEMPLATE_VERSION folded into the cache key so a future design
     # change regenerates every image instead of keeping an
     # already-cached file from before the change.
     key_source = "|".join([
         _TEMPLATE_VERSION, ";".join(phases), active_phase, str(decision_number), str(total_decisions),
-        inject_message, decision_question, ";".join(options),
+        inject_message, decision_question, ";".join(options), badge_text or "",
     ])
     key = hashlib.sha1(key_source.encode("utf-8")).hexdigest()[:20]
     filename = f"decision_{key}.png"
     path = GENERATED_DIR / filename
     if not path.exists():
-        data = render_decision_card_image(phases, active_phase, decision_number, total_decisions, inject_message, decision_question, options)
+        data = render_decision_card_image(phases, active_phase, decision_number, total_decisions, inject_message, decision_question, options, badge_text)
         path.write_bytes(data)
     return f"{backend_url}/assets/generated/{filename}"

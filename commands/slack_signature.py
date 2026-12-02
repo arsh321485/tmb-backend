@@ -17,13 +17,19 @@ class SlackSignatureError(Exception):
     pass
 
 
-def verify_slack_signature(request):
+def verify_slack_signature(request, secret: str | None = None):
     """
     Raises SlackSignatureError if the request isn't a genuine Slack request.
-    No-ops (does nothing) if SLACK_SIGNING_SECRET isn't configured yet, so
+    No-ops (does nothing) if the signing secret isn't configured yet, so
     local development works before that secret is set.
+
+    secret defaults to settings.SLACK_SIGNING_SECRET (the main TestMyPlan
+    app). A second Slack app (its own app, its own signing secret -- e.g.
+    the chatbot app) passes its own secret explicitly instead.
     """
-    if not settings.SLACK_SIGNING_SECRET:
+    if secret is None:
+        secret = settings.SLACK_SIGNING_SECRET
+    if not secret:
         return
 
     timestamp = request.headers.get("X-Slack-Request-Timestamp", "")
@@ -38,7 +44,7 @@ def verify_slack_signature(request):
 
     sig_basestring = f"v0:{timestamp}:{request.body.decode('utf-8')}"
     computed_signature = "v0=" + hmac.new(
-        settings.SLACK_SIGNING_SECRET.encode("utf-8"),
+        secret.encode("utf-8"),
         sig_basestring.encode("utf-8"),
         hashlib.sha256,
     ).hexdigest()
