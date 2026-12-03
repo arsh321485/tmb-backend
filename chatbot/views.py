@@ -27,7 +27,7 @@ from cards.slack_client import SlackApiError, _call
 from commands.slack_signature import SlackSignatureError, verify_slack_signature
 from home_tab.models import ProcessedSlackEvent
 from plans.nvidia_client import generate
-from workspaces.models import get_bot_token
+from workspaces.models import Workspace, get_bot_token
 
 from .models import ChatbotInstall, get_chatbot_bot_token, get_or_create_state
 
@@ -135,10 +135,21 @@ def chatbot_callback(request):
     if authed_user_id:
         send_intro_dm(team_id, authed_user_id)
 
-    return _slack_app_redirect(team_id)
+    # This is the LAST screen of the two-app install chain (main app's
+    # "Allow" -> this app's "Allow") -- land the admin straight on the
+    # real Command Center channel they actually want to be in, not on
+    # this chatbot app's own (empty, first-time) DM.
+    workspace = Workspace.objects(team_id=team_id).first()
+    channel_id = workspace.new_design_preview_channel_id if workspace else ""
+    return _slack_app_redirect(team_id, channel_id)
 
 
-def _slack_app_redirect(team_id: str):
+def _slack_app_redirect(team_id: str, channel_id: str = ""):
+    if settings.SLACK_APP_ID:
+        url = f"https://slack.com/app_redirect?app={settings.SLACK_APP_ID}&team={team_id}"
+        if channel_id:
+            url += f"&channel={channel_id}"
+        return HttpResponseRedirect(url)
     if settings.SLACK_CHATBOT_APP_ID:
         return HttpResponseRedirect(
             f"https://slack.com/app_redirect?app={settings.SLACK_CHATBOT_APP_ID}&team={team_id}"
