@@ -22,7 +22,9 @@ from .card_image_common import (
 
 # Bump this whenever render_welcome_card_image's drawing changes -- see
 # get_welcome_card_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v22"
+_TEMPLATE_VERSION = "v23"
+
+_PILL_LINE_H = 30
 
 _RED = BRAND_RED
 _BLACK = BRAND_BLACK
@@ -40,10 +42,23 @@ def render_welcome_card_image(recipient_name: str, badge_label: str, team_role_t
     pad = 56
     header_h = 56
     name_h = 90
-    pill_h = 56
     gap_before_timeline = 50
     timeline_h = 190
     footer_h = 10
+
+    measure_img = Image.new("RGB", (10, 10))
+    measure_draw = ImageDraw.Draw(measure_img)
+    pill_font = font(True, 24)
+
+    # A long team/role string (e.g. "IT Operations & Infrastructure
+    # (Technical Response) · IT Operations Lead / Infrastructure
+    # Manager") used to run the pill clean off the right edge of a
+    # fixed-width, one-line image instead of wrapping -- confirmed live.
+    # Wrapped to as many lines as it needs, with the pill (and the card)
+    # grown to fit, instead of a fixed one-line pill for everyone.
+    pill_text_max_w = width - pad * 2 - 66 - 20
+    pill_lines = wrap(measure_draw, team_role_text, pill_font, max(80, pill_text_max_w))
+    pill_h = max(56, len(pill_lines) * _PILL_LINE_H + 26)
 
     height = pad + header_h + name_h + pill_h + gap_before_timeline + timeline_h + pad + footer_h
 
@@ -72,17 +87,18 @@ def render_welcome_card_image(recipient_name: str, badge_label: str, team_role_t
     y += name_h
 
     # Team/role pill -- real data, not baked into a picture.
-    pill_font = font(True, 24)
-    pill_text = team_role_text
-    pill_tw = draw.textlength(pill_text, font=pill_font)
-    pill_w = pill_tw + 96
+    max_line_w = max((draw.textlength(line, font=pill_font) for line in pill_lines), default=0)
+    pill_w = min(width - pad * 2, max_line_w + 96)
     draw.rounded_rectangle([pad, y, pad + pill_w, y + pill_h], radius=28, fill=CARD_BG, outline=CARD_BORDER, width=1)
     # Two-person icon in red, matching the new accent color.
     icon_cy = y + pill_h // 2
     for ox in (pad + 22, pad + 40):
         draw.ellipse([ox, icon_cy - 12, ox + 12, icon_cy], fill=_RED)
         draw.pieslice([ox - 4, icon_cy - 2, ox + 16, icon_cy + 20], 180, 360, fill=_RED)
-    draw.text((pad + 66, y + 13), pill_text, font=pill_font, fill=_BLACK)
+    ty = y + 13
+    for line in pill_lines:
+        draw.text((pad + 66, ty), line, font=pill_font, fill=_BLACK)
+        ty += _PILL_LINE_H
     y += pill_h + gap_before_timeline
 
     # Horizontal 4-step timeline -- same fixed content every time
