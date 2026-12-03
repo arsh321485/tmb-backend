@@ -397,14 +397,6 @@ def build_drill_overview_card(run: AIExerciseRun) -> dict:
         for r in rto_responses
     ]
 
-    # Compliance Mapper's output (plans/compliance_mapper.py) -- computed
-    # in the background right after each decision is answered, so this
-    # may still be empty for a decision answered moments ago. Only real,
-    # pre-approved clauses ever appear here (see that module's
-    # APPROVED_RULES), never an invented one.
-    compliance_responses = [r for r in AIDecisionResponse.objects(run=run) if r.compliance_notes]
-    compliance_hits = [note for r in compliance_responses for note in r.compliance_notes]
-
     blocks = [{"type": "image", "image_url": image_url, "alt_text": "Drill analytics overview"}]
 
     # Drill Report Narrator (plans/drill_report_narrator.py) -- only once
@@ -416,7 +408,7 @@ def build_drill_overview_card(run: AIExerciseRun) -> dict:
         if not run.narrative_summary:
             from plans.drill_report_narrator import narrate_drill
 
-            summary = narrate_drill(data, rto_hits, compliance_hits)
+            summary = narrate_drill(data, rto_hits)
             if summary:
                 run.narrative_summary = summary
                 run.save()
@@ -451,35 +443,6 @@ def build_drill_overview_card(run: AIExerciseRun) -> dict:
         for h in rto_hits:
             lines.append(f"• *{h['service']}*: +{h['hours']:g}h -- from choosing \"{h['rating']}\"")
         blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "\n".join(lines)}})
-
-    if compliance_hits:
-        # The same real clause often gets matched by more than one
-        # decision in the same drill -- collapsed to one card per clause
-        # instead of repeating it, so this doesn't read as a wall of
-        # near-duplicate lines. An "at_risk" hit always wins the
-        # dedupe (more worth flagging than a repeat "satisfied").
-        by_clause: dict[tuple, dict] = {}
-        for note in compliance_hits:
-            key = (note["framework"], note["clause"])
-            existing = by_clause.get(key)
-            if existing is None or (note["status"] == "at_risk" and existing["status"] != "at_risk"):
-                by_clause[key] = note
-
-        blocks.append({"type": "divider"})
-        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": ":scales: *Compliance* -- matched against a fixed, real rule list for this drill's decisions"}})
-
-        shown = list(by_clause.values())[:6]
-        for note in shown:
-            icon = ":white_check_mark:" if note["status"] == "satisfied" else ":warning:"
-            blocks.append(
-                {
-                    "type": "section",
-                    "text": {"type": "mrkdwn", "text": f"{icon} *{note['framework']} {note['clause']}*\n{note['note']}"},
-                }
-            )
-        remaining = len(by_clause) - len(shown)
-        if remaining > 0:
-            blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": f"+{remaining} more clause{'s' if remaining != 1 else ''} touched this drill"}]})
 
     return {"blocks": blocks}
 
@@ -646,23 +609,6 @@ def _build_inject_card(run: AIExerciseRun, inject: dict, recipient: str, due_at=
     return {"blocks": blocks}
 
 
-def _map_response_compliance(response_id: str, question: str, action: str, team_id: str) -> None:
-    from .models_v2 import OrgProfile
-
-    try:
-        from plans.compliance_mapper import map_action_to_compliance
-
-        org = OrgProfile.objects(team_id=team_id).first() if team_id else None
-        matches = map_action_to_compliance(question, action, org.regulations if org else None)
-        if matches:
-            response = AIDecisionResponse.objects(id=response_id).first()
-            if response:
-                response.compliance_notes = matches
-                response.save()
-    except Exception:
-        logger.exception("Compliance mapping failed for response %s -- leaving it unmapped", response_id)
-
-
 def handle_decision(payload: dict, bot_token: str) -> None:
     actions = payload.get("actions") or []
     if not actions:
@@ -731,20 +677,6 @@ def handle_decision(payload: dict, bot_token: str) -> None:
         except SlackApiError:
             logger.exception("AI run %s: failed to update inject message with feedback", run.id)
 
-    # Compliance Mapper -- runs AFTER the confirmation above, in the
-    # background, so it never adds latency to the live drill. By the
-    # time anyone opens the Preparedness report, this is almost always
-    # already done; if it isn't yet, that decision just has no
-    # compliance notes shown for it, same as one the AI found no real
-    # clause match for.
-    if response:
-        import threading
-
-        threading.Thread(
-            target=_map_response_compliance,
-            args=(str(response.id), inject.get("decision_question", ""), opt.get("option_text", ""), run.team_id),
-            daemon=True,
-        ).start()
 
     # Confirmed live: a "Poor" answer with a consequence attached sent
     # that one informational DM and then the drill just stopped dead --

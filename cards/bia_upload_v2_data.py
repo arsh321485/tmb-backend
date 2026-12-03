@@ -20,12 +20,11 @@ from django.conf import settings
 
 logger = logging.getLogger(__name__)
 
-# Slack caps a message at 50 blocks total; each service takes 1 block,
-# with ~8 more used by the header/intro/impacts/buttons around them --
-# this is a real safety ceiling for an org with an unusually long
-# service list, not an arbitrary display choice (so it should never
-# trigger for a normal BIA/BCP).
-MAX_SERVICES_SHOWN = 40
+# Sir's call: a long BIA/BCP's full services table crammed into one
+# image was unreadable (confirmed live on a 17-service document) --
+# shown 5 at a time instead, with real Next/Previous buttons to page
+# through the rest.
+SERVICES_PAGE_SIZE = 5
 
 HEADER = {"type": "header", "text": {"type": "plain_text", "text": ":open_file_folder: Step · Upload & Analyze your BIA / BCP", "emoji": True}}
 
@@ -246,9 +245,10 @@ def _rto_tier(rto_text: str) -> str:
     return "calm"
 
 
-def _services_groups(plan) -> tuple:
-    """Returns (rows, overflow_count, found_text) for the services
-    template image -- rows is a flat, most-urgent-first list of
+def _services_groups(plan, page: int = 0) -> tuple:
+    """Returns (rows, total_pages, current_page, found_text) for the
+    services template image -- rows is this page's slice (up to
+    SERVICES_PAGE_SIZE) of a flat, most-urgent-first list of
     (name, rto, tier) tuples (sir's design drops the old Services/
     Technology/Applications sub-headers in favor of one plain numbered
     list), handed to the image renderer instead of built as Slack
@@ -258,7 +258,7 @@ def _services_groups(plan) -> tuple:
     services = (plan.resilience_map or {}).get("services") or []
 
     if not services:
-        return [], 0, "The AI didn't find any named services/processes with recovery objectives in this document."
+        return [], 0, 0, "The AI didn't find any named services/processes with recovery objectives in this document."
 
     # Sir's call: shortest RTO (most urgent) first, not whatever order
     # the document happened to list them in. A service with no readable
@@ -271,13 +271,15 @@ def _services_groups(plan) -> tuple:
     services = sorted(services, key=_sort_key)
     found_text = f"Found {len(services)} services with an RTO"
 
-    shown = services[:MAX_SERVICES_SHOWN]
-    overflow_count = len(services) - len(shown)
+    total_pages = max(1, (len(services) + SERVICES_PAGE_SIZE - 1) // SERVICES_PAGE_SIZE)
+    current_page = max(0, min(page, total_pages - 1))
+    start = current_page * SERVICES_PAGE_SIZE
+    shown = services[start : start + SERVICES_PAGE_SIZE]
     rows = [
         ((s.get("name") or "Unnamed item"), (s.get("rto") or "not stated"), _rto_tier(s.get("rto") or ""))
         for s in shown
     ]
-    return rows, overflow_count, found_text
+    return rows, total_pages, current_page, found_text
 
 
 def send_upload_prompt_dm(team_id: str, user_id: str, bot_token: str) -> None:
@@ -446,7 +448,10 @@ def build_bia_upload_card(team_id: str, user_id: str = "", bot_token: str = "") 
     # Critical Process sub-tab removed (sir's call) -- RTO is the only
     # view of this extracted BIA/BCP data now, so the tab row that used
     # to switch between the two no longer has anything to switch to.
-    rows, overflow_count, found_text = _services_groups(plan)
+    from . import persistence_v2
+
+    page = persistence_v2.load_bia_services_page(team_id) if team_id else 0
+    rows, total_pages, current_page, found_text = _services_groups(plan, page)
 
     approved = plan.resilience_map_status == "approved"
     if approved:
@@ -464,9 +469,36 @@ def build_bia_upload_card(team_id: str, user_id: str = "", bot_token: str = "") 
 
     is_ai_draft = (not approved) and plan.generation_source == "ai_draft"
     image_url = get_bia_services_card_image_url(
-        settings.BACKEND_URL, plan.filename, found_text, rows, overflow_count, status_note, is_ai_draft=is_ai_draft
+        settings.BACKEND_URL, plan.filename, found_text, rows, 0, status_note, is_ai_draft=is_ai_draft
     )
     blocks = [{"type": "image", "image_url": image_url, "alt_text": "Services found with an RTO"}]
+
+    if total_pages > 1:
+        blocks.append(
+            {
+                "type": "actions",
+                "elements": [
+                    {
+                        "type": "button",
+                        "text": {"type": "plain_text", "text": "← Previous", "emoji": True},
+                        "action_id": "v2_bia_services_prev",
+                        "value": team_id,
+                    },
+                    {
+                        "type": "button",
+                        "text": {"type": "plain_text", "text": "Next →", "emoji": True},
+                        "action_id": "v2_bia_services_next",
+                        "value": team_id,
+                    },
+                ],
+            }
+        )
+        blocks.append(
+            {
+                "type": "context",
+                "elements": [{"type": "mrkdwn", "text": f"Page {current_page + 1} of {total_pages} — {SERVICES_PAGE_SIZE} services per page"}],
+            }
+        )
 
     if approved:
         blocks.append(

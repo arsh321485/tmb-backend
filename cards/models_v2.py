@@ -69,6 +69,12 @@ class AdminSetup(me.Document):
     # see a file that finished processing minutes ago.
     bia_upload_card_location = me.DictField(default=dict)
 
+    # Which page of the services-with-RTO table is currently showing on
+    # the Upload & Analysis card -- 5 services per page (sir's call:
+    # cramming all of them into one image made a long document's table
+    # unreadable), Next/Previous move this and redraw in place.
+    bia_services_page = me.IntField(default=0)
+
     # The real dedicated "testmyplan-threats-center" channel -- created
     # once per workspace the first time /testmyplan threats runs, reused
     # after that instead of creating a new channel every time.
@@ -406,15 +412,6 @@ class AIDecisionResponse(me.Document):
     # set this.
     rto_impact_hours = me.FloatField(required=False)
     affected_service = me.StringField(required=False)
-
-    # Compliance Mapper (plans/compliance_mapper.py) -- computed in the
-    # background AFTER the real confirmation DM goes out (never blocks
-    # the live drill), so this is empty for a moment after answering and
-    # filled in by the time anyone opens the Preparedness report. Each
-    # entry is {"framework", "clause", "requirement", "status": "satisfied"
-    # | "at_risk", "note"} -- only ever clauses from that module's fixed,
-    # real APPROVED_RULES list, never an invented one.
-    compliance_notes = me.ListField(me.DictField(), default=list)
 
     slack_channel_id = me.StringField(required=False)
     slack_message_ts = me.StringField(required=False)

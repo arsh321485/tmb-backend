@@ -906,6 +906,20 @@ def handle_block_action_v2(payload: dict) -> None:
         _redraw_bia_upload(response_url, slack_team_id, top_channel_id, top_message_ts, current_user_id, bot_token)
         return
 
+    if action_id in ("v2_bia_services_next", "v2_bia_services_prev"):
+        from .bia_upload_v2_data import _latest_plan, _services_groups
+
+        if slack_team_id:
+            plan = _latest_plan(slack_team_id)
+            if plan:
+                current_page = persistence_v2.load_bia_services_page(slack_team_id)
+                step = 1 if action_id == "v2_bia_services_next" else -1
+                _, total_pages, _, _ = _services_groups(plan, current_page)
+                new_page = (current_page + step) % total_pages
+                persistence_v2.save_bia_services_page(slack_team_id, new_page)
+        _redraw_bia_upload(response_url, slack_team_id, top_channel_id, top_message_ts, current_user_id, bot_token)
+        return
+
     if action_id == "v2_bia_have_doc_no":
         from .bia_upload_v2_data import build_grc_department_card
 

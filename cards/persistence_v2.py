@@ -76,6 +76,17 @@ def save_admins_state(team_id: str, assigned: dict) -> None:
     setup.save()
 
 
+def load_bia_services_page(team_id: str) -> int:
+    setup = AdminSetup.objects(team_id=team_id).first()
+    return setup.bia_services_page if setup else 0
+
+
+def save_bia_services_page(team_id: str, page: int) -> None:
+    setup = _get_or_create(team_id)
+    setup.bia_services_page = page
+    setup.save()
+
+
 def save_selected_modules(team_id: str, selected_modules: list) -> None:
     setup = _get_or_create(team_id)
     setup.selected_modules = list(selected_modules)

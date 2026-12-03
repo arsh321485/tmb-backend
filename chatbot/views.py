@@ -36,6 +36,36 @@ logger = logging.getLogger(__name__)
 SLACK_AUTHORIZE_URL = "https://slack.com/oauth/v2/authorize"
 SLACK_TOKEN_URL = "https://slack.com/api/oauth.v2.access"
 
+_INTRO_TEXT = (
+    "\U0001F44B Hello, I'm TestMyPlanAssistant -- your assistant for live "
+    "drill status and queries.\n\n"
+    "You may ask questions such as:\n"
+    "• \"What is the current status of the drill?\"\n"
+    "• \"Why is this phase delayed?\"\n"
+    "• \"What is expected next?\"\n\n"
+    "All responses are based on real-time drill data. Please feel free "
+    "to reach out with any questions."
+)
+
+
+def send_intro_dm(team_id: str, slack_user_id: str) -> bool:
+    """
+    DMs the "Hello, I'm TestMyPlanAssistant" intro to one person on this
+    team, if this app is installed there and that person hasn't already
+    gotten it (installer gets it from chatbot_callback; everyone added
+    to a team/role afterwards gets it from here instead, since only the
+    installer ever goes through the OAuth screen). No-op if the chatbot
+    app isn't installed for this team yet, or this person already has it.
+    """
+    if not (team_id and slack_user_id):
+        return False
+    install = ChatbotInstall.objects(team_id=team_id).first()
+    if not install or slack_user_id in (install.intro_sent_to or []):
+        return False
+    _post_dm(slack_user_id, _INTRO_TEXT, install.bot_token)
+    install.update(add_to_set__intro_sent_to=slack_user_id)
+    return True
+
 # This app only ever DMs -- no channel posting, no reading of general
 # conversation (per the handover doc's "read responses to our messages
 # only" principle).
@@ -103,18 +133,7 @@ def chatbot_callback(request):
     install.save()
 
     if authed_user_id:
-        _post_dm(
-            authed_user_id,
-            "\U0001F44B Hello, I'm TestMyPlanAssistant -- your assistant for live "
-            "drill status and queries.\n\n"
-            "You may ask questions such as:\n"
-            "• \"What is the current status of the drill?\"\n"
-            "• \"Why is this phase delayed?\"\n"
-            "• \"What is expected next?\"\n\n"
-            "All responses are based on real-time drill data. Please feel free "
-            "to reach out with any questions.",
-            bot_token,
-        )
+        send_intro_dm(team_id, authed_user_id)
 
     return _slack_app_redirect(team_id)
 

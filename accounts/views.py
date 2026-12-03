@@ -9,9 +9,6 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from cards.onboarding_v2 import send_new_design_preview
-from cards.user_channels_v2 import ensure_user_channels
-from cards.user_flow_test import post_welcome as post_user_test_welcome
-from cards.user_flow_test import post_general_announcement
 
 from .models import SlackAccount, TeamsAccount, User
 from workspaces.models import Workspace, claim_onboarding
@@ -256,8 +253,8 @@ def _attach_pending_org_profile(request, team_id: str) -> None:
 
 def _finish_new_workspace_onboarding(team_id: str, authed_user_id: str, bot_token: str) -> None:
     """
-    Creates the admin channel + the 3 participant channels, invites the
-    installer into all of them, and posts the first cards.
+    Creates #testmyplan-command-center, invites the installer, and posts
+    the Welcome card.
 
     Guarded by claim_onboarding() so this can never run twice for the
     same workspace (confirmed live: a slow request plus a retry caused
@@ -265,51 +262,24 @@ def _finish_new_workspace_onboarding(team_id: str, authed_user_id: str, bot_toke
     """
     if not claim_onboarding(team_id):
         return
+    # Clicking "Allow" should land the admin straight on the real
+    # TestMyPlan Command Center -- no more #ir-war-room, #privacy-bridge
+    # or #general mockup channels/content (removed per request).
     send_new_design_preview(team_id, authed_user_id, bot_token)
-    # NOTE: the cards posted below are still the hardcoded
-    # "Sofia/ransomware" design-review content (cards/user_flow_test.py),
-    # not a real personalized exercise -- sir asked to see the mockup
-    # live in every new workspace for now, to be replaced with real
-    # per-workspace data once the design is approved. #privacy-bridge
-    # is deliberately left empty; it only opens once the participant
-    # acknowledges Inject 3 in #ir-war-room.
-    user_channels = ensure_user_channels(team_id, bot_token)
-    war_room_id = user_channels.get("ir_war_room_channel_id")
-    privacy_id = user_channels.get("privacy_bridge_channel_id")
-    general_id = user_channels.get("general_channel_id")
-    # Invite the installer into all 3 -- same as the admin channel
-    # already does. Without this, they're created but invisible to
-    # everyone (confirmed live: this exact gap on the first test).
-    for channel_id in (war_room_id, privacy_id, general_id):
-        if channel_id and authed_user_id:
-            try:
-                requests.post(
-                    f"{SLACK_TOKEN_URL.rsplit('/', 1)[0]}/conversations.invite",
-                    headers={"Authorization": f"Bearer {bot_token}"},
-                    data={"channel": channel_id, "users": authed_user_id},
-                    timeout=10,
-                )
-            except requests.RequestException:
-                pass
-    if war_room_id:
-        post_user_test_welcome(war_room_id, bot_token)
-    if general_id:
-        post_general_announcement(general_id, bot_token)
 
-    # #testmyplan-threats-center -- same pattern as the 3 channels above:
-    # created once here so it's just sitting in the sidebar like the
-    # others, not something the admin has to summon with a slash command.
-    from cards.threats_center_v2 import build_threats_center_card, get_or_create_channel
+    # The installer never gets Slack's own "team_join" event (they were
+    # already in the workspace before clicking Allow -- that event only
+    # fires for someone who joins afterwards), so cards/intro_card_v2.py's
+    # DM would otherwise never reach them even though every teammate
+    # added later gets it automatically. Send it to the installer here
+    # instead, same DM everyone else gets.
+    if authed_user_id:
+        from cards.intro_card_v2 import send_intro_dm
+        from cards.onboarding_v2 import _real_user_name
 
-    threats_center_channel_id = get_or_create_channel(team_id, authed_user_id, bot_token)
-    if threats_center_channel_id:
-        card = build_threats_center_card({"active_module": None, "active_crit": None, "active_threat": None, "fixed": {}}, team_id=team_id)
-        requests.post(
-            f"{SLACK_TOKEN_URL.rsplit('/', 1)[0]}/chat.postMessage",
-            headers={"Authorization": f"Bearer {bot_token}"},
-            json={"channel": threats_center_channel_id, "text": "TestMyPlan Threats Center", **card},
-            timeout=10,
-        )
+        workspace = Workspace.objects(team_id=team_id).first()
+        recipient_name = _real_user_name(authed_user_id, bot_token)
+        send_intro_dm(authed_user_id, recipient_name, workspace.team_name if workspace else "", bot_token)
 
 
 # ---------------------------------------------------------------------------

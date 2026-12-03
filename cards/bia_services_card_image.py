@@ -26,9 +26,10 @@ from .card_image_common import (
 
 # Bump whenever render_bia_services_card_image's drawing changes -- see
 # get_bia_services_card_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v12"
+_TEMPLATE_VERSION = "v13"
 
 _ROW_H = 46
+_ROW_LINE_H = 24
 
 _TIER_COLORS = {
     "urgent": ((250, 221, 221), (190, 40, 50)),
@@ -81,7 +82,24 @@ def render_bia_services_card_image(
     note_font = font(False, 20)
     note_lines = wrap(measure_draw, status_note, note_font, width - pad * 2 - 30)
 
-    rows_h = len(rows) * _ROW_H
+    # A long service name used to just run straight into (or under) the
+    # RTO pill instead of wrapping -- confirmed live on a real BIA upload
+    # ("ACME trading and securities sale & purchase ... BHD and the ACME
+    # realised gain/lo[ss] ... culatio[n]" got cut off mid-word). Wrapped
+    # to as many lines as it needs, with each row's own height grown to
+    # fit, instead of a fixed one-line row for every service.
+    name_font_measure = font(True, 20)
+    rto_font_measure = font(True, 16)
+    row_name_lines: list[list[str]] = []
+    row_heights: list[int] = []
+    for name, rto, _tier in rows:
+        pill_w = measure_draw.textlength(rto, font=rto_font_measure) + 28
+        available_name_w = width - pad - (pad + 40) - pill_w - 20
+        lines = wrap(measure_draw, name, name_font_measure, max(80, available_name_w))
+        row_name_lines.append(lines)
+        row_heights.append(max(_ROW_H, len(lines) * _ROW_LINE_H + 16))
+
+    rows_h = sum(row_heights)
     overflow_h = 30 if overflow_count else 0
 
     height = (
@@ -160,9 +178,11 @@ def render_bia_services_card_image(
     num_font = font(False, 16)
     rto_font = font(True, 16)
     for i, (name, rto, tier) in enumerate(rows, 1):
+        row_h = row_heights[i - 1]
         row_y = y + 10
         draw.text((pad, row_y + 4), f"{i:02d}", font=num_font, fill=MUTED)
-        draw.text((pad + 40, row_y), name, font=name_font, fill=INK)
+        for li, line in enumerate(row_name_lines[i - 1]):
+            draw.text((pad + 40, row_y + li * _ROW_LINE_H), line, font=name_font, fill=INK)
 
         rto_tw = draw.textlength(rto, font=rto_font)
         pill_w = rto_tw + 28
@@ -176,7 +196,7 @@ def render_bia_services_card_image(
             draw.rounded_rectangle([pill_x0, pill_y0, pill_x0 + pill_w, pill_y0 + pill_h], radius=pill_h // 2, outline=CARD_BORDER, width=2)
         draw.text((pill_x0 + 14, pill_y0 + 6), rto, font=rto_font, fill=fg)
 
-        y += _ROW_H
+        y += row_h
         if i < len(rows):
             draw.line([(pad, y - 2), (width - pad, y - 2)], fill=(240, 238, 233), width=1)
 
