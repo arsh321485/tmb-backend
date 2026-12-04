@@ -99,8 +99,8 @@ def ingest_one_file(
         _post_message(
             channel_id,
             f":inbox_tray: Got *{filename}* -- reading it now. This can take a few minutes; "
-            "I'll post the resilience map here and in the *Command Center* as soon as it's ready "
-            "-- review and approve it on the Command Center screen.",
+            "I'll post the resilience map here and in the *#testmyplan-command-center* channel "
+            "as soon as it's ready -- review and approve it there.",
             bot_token,
         )
 

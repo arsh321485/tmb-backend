@@ -156,7 +156,7 @@ def build_card(plan) -> dict:
         blocks.append(
             {
                 "type": "section",
-                "text": {"type": "mrkdwn", "text": "*:point_right: Review and approve this on the Command Center screen.*"},
+                "text": {"type": "mrkdwn", "text": "*:point_right: Review and approve this in the #testmyplan-command-center channel.*"},
             }
         )
     elif status == "approved":
