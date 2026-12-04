@@ -479,7 +479,10 @@ def build_drill_team_breakdown_card(run: AIExerciseRun) -> dict:
     }
 
 
-def _send_inject_dm(run: AIExerciseRun, inject: dict, bot_token: str, recipient: str | None = None, is_backup: bool = False) -> None:
+def _send_inject_dm(
+    run: AIExerciseRun, inject: dict, bot_token: str, recipient: str | None = None, is_backup: bool = False,
+    escalation_round: int = 0,
+) -> None:
     role = inject.get("target_role", "")
     if not recipient:
         recipient = _resolve_recipient(run.team_id, role)
@@ -498,7 +501,7 @@ def _send_inject_dm(run: AIExerciseRun, inject: dict, bot_token: str, recipient:
     timer_min = inject.get("response_timer_min") or DEFAULT_RESPONSE_TIMER_MIN
     due_at = datetime.datetime.utcnow() + datetime.timedelta(minutes=timer_min)
 
-    card = _build_inject_card(run, inject, recipient, due_at, is_backup=is_backup)
+    card = _build_inject_card(run, inject, recipient, due_at, is_backup=is_backup, escalation_round=escalation_round)
     try:
         resp = _call("chat.postMessage", bot_token, channel=dm_channel_id, text=inject.get("title", "Incident update"), **card)
     except SlackApiError:
@@ -509,11 +512,11 @@ def _send_inject_dm(run: AIExerciseRun, inject: dict, bot_token: str, recipient:
         run=run, inject_id=inject.get("inject_id", ""), decision_id=inject.get("decision_id", ""),
         assigned_slack_user_id=recipient, target_role=role,
         slack_channel_id=dm_channel_id, slack_message_ts=resp.get("ts", ""),
-        due_at=due_at, is_backup=is_backup,
+        due_at=due_at, is_backup=is_backup, escalation_round=escalation_round,
     ).save()
 
 
-def _build_inject_card(run: AIExerciseRun, inject: dict, recipient: str, due_at=None, is_backup: bool = False) -> dict:
+def _build_inject_card(run: AIExerciseRun, inject: dict, recipient: str, due_at=None, is_backup: bool = False, escalation_round: int = 0) -> dict:
     from django.conf import settings
 
     from .decision_card_image import get_decision_card_image_url
@@ -574,6 +577,8 @@ def _build_inject_card(run: AIExerciseRun, inject: dict, recipient: str, due_at=
         blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": "⚡ *FOLLOW-UP* -- a consequence of an earlier answer, not a new numbered decision"}]})
     if is_backup:
         blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": f":arrows_counterclockwise: {inject.get('title', 'Incident update')} — primary didn't respond in time"}]})
+    elif escalation_round:
+        blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": f":arrows_counterclockwise: {inject.get('title', 'Incident update')} — your backup didn't respond in time"}]})
 
     # Same real deadline display as the rest of this app's decision cards --
     # Slack's <!date^...> renders in the VIEWER's own local timezone, so
@@ -735,12 +740,27 @@ def escalate_overdue_ai_decisions() -> int:
         if not inject:
             continue
 
-        backup_id = None
-        if not response.is_backup:
-            backup_id = _resolve_backup(run.team_id, response.target_role, response.assigned_slack_user_id)
+        # First miss (primary) -> page the backup. If the backup ALSO
+        # misses it, bounce back to the primary once -- same reasoning
+        # vice versa: a role ignoring it shouldn't be let off the hook
+        # just because their backup also missed it. Capped at one round
+        # trip (escalation_round < 1) so two people who both never
+        # respond don't ping-pong forever.
+        next_id = None
+        next_is_backup = not response.is_backup
+        if response.escalation_round < 1:
+            if not response.is_backup:
+                next_id = _resolve_backup(run.team_id, response.target_role, response.assigned_slack_user_id)
+            else:
+                next_id = _resolve_recipient(run.team_id, response.target_role)
+                if next_id == response.assigned_slack_user_id:
+                    next_id = None
 
-        if backup_id:
-            _send_inject_dm(run, inject, bot_token, recipient=backup_id, is_backup=True)
+        if next_id:
+            _send_inject_dm(
+                run, inject, bot_token, recipient=next_id, is_backup=next_is_backup,
+                escalation_round=response.escalation_round + 1,
+            )
         else:
             # No real backup to page (or the backup already missed it too)
             # -- honest "nobody decided" outcome, worst score on file.

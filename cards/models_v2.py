@@ -422,5 +422,10 @@ class AIDecisionResponse(me.Document):
     escalated = me.BooleanField(default=False)
     is_backup = me.BooleanField(default=False)
     timed_out = me.BooleanField(default=False)
+    # How many times this inject has already hopped between primary and
+    # backup (0 = first send). Caps escalate_overdue_ai_decisions' now
+    # two-way bounce (primary -> backup -> primary) at one full round
+    # trip instead of ping-ponging forever if both keep missing it.
+    escalation_round = me.IntField(default=0)
 
     meta = {"collection": "ai_decision_responses", "ordering": ["sent_at"], "strict": False}
