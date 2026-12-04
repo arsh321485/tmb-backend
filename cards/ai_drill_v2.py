@@ -740,15 +740,15 @@ def escalate_overdue_ai_decisions() -> int:
         if not inject:
             continue
 
-        # First miss (primary) -> page the backup. If the backup ALSO
-        # misses it, bounce back to the primary once -- same reasoning
-        # vice versa: a role ignoring it shouldn't be let off the hook
-        # just because their backup also missed it. Capped at one round
-        # trip (escalation_round < 1) so two people who both never
-        # respond don't ping-pong forever.
+        # First miss (primary) -> page the backup (escalation_round goes
+        # 0 -> 1). If the backup ALSO misses it, bounce back to the
+        # primary once more (1 -> 2) -- same reasoning vice versa: a role
+        # ignoring it shouldn't be let off the hook just because their
+        # backup also missed it. Capped at round 2 (one full round trip)
+        # so two people who both never respond can't ping-pong forever.
         next_id = None
         next_is_backup = not response.is_backup
-        if response.escalation_round < 1:
+        if response.escalation_round < 2:
             if not response.is_backup:
                 next_id = _resolve_backup(run.team_id, response.target_role, response.assigned_slack_user_id)
             else:
