@@ -25,7 +25,7 @@ from .card_image_common import (
 
 # Bump whenever render_threat_profile_card_image's drawing changes --
 # see get_threat_profile_card_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v10"
+_TEMPLATE_VERSION = "v11"
 
 # Maroon for Critical, red for High, orange for Medium -- three visibly
 # different colors instead of Critical/High sharing the same red.
@@ -179,10 +179,12 @@ def render_threat_profile_card_image(
     for crit, label in (("Critical", "Critical"), ("High", "High"), ("Med", "Medium")):
         n = risk_counts.get(crit, 0)
         color = _RISK_PILL_COLORS.get(crit, MUTED)
-        text = f"{n} {label}"
+        num_text = f"{n} "
         draw.rounded_rectangle([cx, y, cx + 16, y + 16], radius=3, fill=color)
-        draw.text((cx + 24, y - 2), text, font=count_font, fill=INK)
-        cx += draw.textlength(text, font=count_font) + 60
+        draw.text((cx + 24, y - 2), num_text, font=count_font, fill=INK)
+        num_w = draw.textlength(num_text, font=count_font)
+        draw.text((cx + 24 + num_w, y - 2), label, font=count_font, fill=color)
+        cx += num_w + draw.textlength(label, font=count_font) + 60
 
     if active_module and total_count:
         module_text = f"{active_module} · {active_count} of {total_count}"

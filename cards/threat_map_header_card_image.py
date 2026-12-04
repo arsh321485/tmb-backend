@@ -23,7 +23,7 @@ from .card_image_common import (
 
 # Bump whenever render_threat_map_header_image's drawing changes -- see
 # get_threat_map_header_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v4"
+_TEMPLATE_VERSION = "v5"
 
 _MAROON = (111, 22, 22)
 _ORANGE = (184, 120, 40)
@@ -164,10 +164,13 @@ def render_threat_map_header_image(
     lx = pad
     for crit, label in (("Critical", "Critical"), ("High", "High"), ("Med", "Medium"), ("Dropped", "Dropped")):
         n = counts.get(crit, 0)
-        text = f"{label} {n}"
-        draw.ellipse([lx, y + 3, lx + 14, y + 17], fill=_SEVERITY_COLORS[crit])
-        draw.text((lx + 22, y), text, font=legend_font, fill=INK)
-        lx += draw.textlength(text, font=legend_font) + 22 + 28
+        num_text = f" {n}"
+        color = _SEVERITY_COLORS[crit]
+        draw.ellipse([lx, y + 3, lx + 14, y + 17], fill=color)
+        draw.text((lx + 22, y), label, font=legend_font, fill=color)
+        label_w = draw.textlength(label, font=legend_font)
+        draw.text((lx + 22 + label_w, y), num_text, font=legend_font, fill=INK)
+        lx += label_w + draw.textlength(num_text, font=legend_font) + 22 + 28
     y += legend_h + gap
 
     if tiles:
