@@ -269,7 +269,7 @@ def _services_groups(plan, page: int = 0) -> tuple:
         return hours if hours is not None else float("inf")
 
     services = sorted(services, key=_sort_key)
-    found_text = f"Found {len(services)} services with an RTO"
+    found_text = f"Found {len(services)} services with the RTO"
 
     total_pages = max(1, (len(services) + SERVICES_PAGE_SIZE - 1) // SERVICES_PAGE_SIZE)
     current_page = max(0, min(page, total_pages - 1))
