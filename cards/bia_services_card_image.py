@@ -52,7 +52,8 @@ def _draw_file_icon(draw: ImageDraw.ImageDraw, x0: int, y0: int, size: int, is_a
 
 
 def render_bia_services_card_image(
-    filename: str, found_text: str, rows: list[tuple[str, str, str]], overflow_count: int, status_note: str, is_ai_draft: bool = False
+    filename: str, found_text: str, rows: list[tuple[str, str, str]], overflow_count: int, status_note: str, is_ai_draft: bool = False,
+    start_number: int = 1,
 ) -> bytes:
     """
     found_text: e.g. "Found 6 services with an RTO" (a real upload) or
@@ -180,7 +181,7 @@ def render_bia_services_card_image(
     for i, (name, rto, tier) in enumerate(rows, 1):
         row_h = row_heights[i - 1]
         row_y = y + 10
-        draw.text((pad, row_y + 4), f"{i:02d}", font=num_font, fill=MUTED)
+        draw.text((pad, row_y + 4), f"{start_number + i - 1:02d}", font=num_font, fill=MUTED)
         for li, line in enumerate(row_name_lines[i - 1]):
             draw.text((pad + 40, row_y + li * _ROW_LINE_H), line, font=name_font, fill=INK)
 
@@ -231,16 +232,17 @@ def render_bia_services_card_image(
 
 
 def get_bia_services_card_image_url(
-    backend_url: str, filename: str, found_text: str, rows: list[tuple[str, str, str]], overflow_count: int, status_note: str, is_ai_draft: bool = False
+    backend_url: str, filename: str, found_text: str, rows: list[tuple[str, str, str]], overflow_count: int, status_note: str, is_ai_draft: bool = False,
+    start_number: int = 1,
 ) -> str:
     # _TEMPLATE_VERSION + every piece of real data folded into the
     # cache key so a changed document or a changed drawing both bust
     # the cache instead of silently reusing a stale image.
     flat = ";".join(f"{n}:{r}:{t}" for n, r, t in rows)
-    raw = f"{_TEMPLATE_VERSION}|{filename}|{found_text}|{flat}|{overflow_count}|{status_note}|{int(is_ai_draft)}"
+    raw = f"{_TEMPLATE_VERSION}|{filename}|{found_text}|{flat}|{overflow_count}|{status_note}|{int(is_ai_draft)}|{start_number}"
     key = hashlib.sha1(raw.encode("utf-8")).hexdigest()[:20]
     filename_out = f"biasvc_{key}.png"
     path = GENERATED_DIR / filename_out
     if not path.exists():
-        path.write_bytes(render_bia_services_card_image(filename, found_text, rows, overflow_count, status_note, is_ai_draft))
+        path.write_bytes(render_bia_services_card_image(filename, found_text, rows, overflow_count, status_note, is_ai_draft, start_number))
     return f"{backend_url}/assets/generated/{filename_out}"

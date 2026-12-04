@@ -469,7 +469,8 @@ def build_bia_upload_card(team_id: str, user_id: str = "", bot_token: str = "") 
 
     is_ai_draft = (not approved) and plan.generation_source == "ai_draft"
     image_url = get_bia_services_card_image_url(
-        settings.BACKEND_URL, plan.filename, found_text, rows, 0, status_note, is_ai_draft=is_ai_draft
+        settings.BACKEND_URL, plan.filename, found_text, rows, 0, status_note, is_ai_draft=is_ai_draft,
+        start_number=current_page * SERVICES_PAGE_SIZE + 1,
     )
     blocks = [{"type": "image", "image_url": image_url, "alt_text": "Services found with an RTO"}]
 
