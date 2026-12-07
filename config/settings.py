@@ -53,6 +53,7 @@ INSTALLED_APPS = [
     "teams_portal",
     "scenario_portal",
     "chatbot",
+    "livethreats",
 ]
 
 MIDDLEWARE = [
@@ -101,6 +102,23 @@ FRONTEND_LOGIN_ERROR_PATH = config("FRONTEND_LOGIN_ERROR_PATH", default="/login"
 
 # Public base URL of this backend (used to build OAuth redirect_uri values)
 BACKEND_URL = config("BACKEND_URL", default="http://localhost:8000")
+
+# --- Live threats + country/regulators (website-backend, ported into this
+# same Django service under /api/threats etc. instead of a second Render
+# deployment -- sir's call: one backend, not two) ---
+LIVE_THREATS_USER_AGENT = config("TMP_USER_AGENT", default="TestMyPlan-ThreatFeed/1.0 (+https://testmyplan.com)")
+RANSOMWARE_LIVE_API_KEY = config("RANSOMWARE_LIVE_API_KEY", default="")
+TMP_RANSOMWARE_EVERY_MIN = config("TMP_RANSOMWARE_EVERY_MIN", default=10, cast=int)
+TMP_ATTACK_EVERY_MIN = config("TMP_ATTACK_EVERY_MIN", default=15, cast=int)
+TMP_BREACH_EVERY_MIN = config("TMP_BREACH_EVERY_MIN", default=180, cast=int)
+TMP_KEV_EVERY_MIN = config("TMP_KEV_EVERY_MIN", default=60, cast=int)
+TMP_DEFAULT_DAYS = config("TMP_DEFAULT_DAYS", default=90, cast=int)
+TMP_RATE_PER_MIN = config("TMP_RATE_PER_MIN", default=120, cast=int)
+TMP_ADMIN_TOKEN = config("TMP_ADMIN_TOKEN", default="")
+TMP_TRUST_PROXY = config("TMP_TRUST_PROXY", default=True, cast=bool)
+TMP_GEO_DOWNLOAD = config("TMP_GEO_DOWNLOAD", default=True, cast=bool)
+TMP_GEO_DB_FILE = config("TMP_GEO_DB_FILE", default="")
+TMP_GEO_DB_URL = config("TMP_GEO_DB_URL", default="")
 
 # --- Slack OAuth ---
 SLACK_CLIENT_ID = config("SLACK_CLIENT_ID", default="")

@@ -1,5 +1,14 @@
 # TestMyPlan backend: live threats + country detection
 
+> **Superseded, not deployed.** Sir's call: one backend, not two separate
+> Render services. This Node version's logic now lives inside the main
+> Django backend as the `livethreats` app (`../livethreats/`), reachable
+> at the same `tmb-backend.onrender.com` URL under `/api/threats`,
+> `/api/geo`, `/api/regulators`, etc. Kept here only as a reference for
+> the regulator dataset's build tooling (`tools/build-regulators.js`)
+> and `regulators/countries.js`'s source-of-truth entries -- don't run
+> or deploy this folder's `src/server.js`.
+
 1. **Live threats**: collects threat intelligence on a schedule, stores it, and serves it to the website's **Live threats** page and the "Live threats" ticker on every page.
 2. **Country detection and regulators**: identifies a visitor's country from their IP address and returns the regulators and mandates for that country, which the **Regulatory requirements** pop-up shows. The dataset covers 212 countries and regions plus 41 territories mapped to the country whose rules they follow.
 

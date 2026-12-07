@@ -29,6 +29,10 @@ urlpatterns = [
     path("api/teams-portal/", include("teams_portal.urls")),
     path("api/scenario-portal/", include("scenario_portal.urls")),
     path("api/chatbot/", include("chatbot.urls")),
+    # Website backend (live threats + country/regulators) -- sir's call:
+    # one Render service for everything instead of a second deployment,
+    # reached under its own sub-paths rather than a separate URL.
+    path("", include("livethreats.urls")),
     # Real public URLs for images referenced from Slack cards (e.g. the
     # Welcome banner, and the per-role card images rendered on the fly
     # under static_assets/generated/) -- Slack fetches these itself, so
