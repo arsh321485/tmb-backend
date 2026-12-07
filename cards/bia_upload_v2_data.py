@@ -321,6 +321,43 @@ def send_upload_prompt_dm(team_id: str, user_id: str, bot_token: str) -> None:
         logger.exception("Couldn't send the upload-prompt DM to %s for team %s", user_id, team_id)
 
 
+def build_bia_remove_confirm_card(team_id: str, filename: str, user_id: str = "", bot_token: str = "") -> dict:
+    """A plain Yes/No step before actually sending the admin off to
+    upload a replacement file -- "Want to change the file?" used to
+    open the DM immediately on one click, with no "wait, are you sure"
+    moment, even though it's about to override real, already-approved
+    data."""
+    return {
+        "blocks": [
+            HEADER,
+            {
+                "type": "section",
+                "text": {
+                    "type": "mrkdwn",
+                    "text": f":warning: Remove *{filename}* and upload a different file instead?",
+                },
+            },
+            {
+                "type": "actions",
+                "elements": [
+                    {
+                        "type": "button",
+                        "text": {"type": "plain_text", "text": "Yes, remove it", "emoji": True},
+                        "action_id": "v2_bia_change_file_yes",
+                        "style": "danger",
+                        "url": _dm_redirect_url(team_id, user_id, bot_token),
+                    },
+                    {
+                        "type": "button",
+                        "text": {"type": "plain_text", "text": "No, keep this file", "emoji": True},
+                        "action_id": "v2_bia_change_file_no",
+                    },
+                ],
+            },
+        ]
+    }
+
+
 def build_bia_upload_card(team_id: str, user_id: str = "", bot_token: str = "") -> dict:
     from plans.models import STATUS_FAILED, STATUS_PARSED
 
@@ -514,12 +551,9 @@ def build_bia_upload_card(team_id: str, user_id: str = "", bot_token: str = "") 
                     {
                         "type": "button",
                         "text": {"type": "plain_text", "text": "Want to change the file? Click here", "emoji": True},
-                        "action_id": "v2_bia_refresh",
-                        # Also opens the DM, not just a silent refresh --
-                        # sir's call: a click that visibly does nothing
-                        # (because nothing changed since last refresh)
-                        # reads as a broken button, even though it worked.
-                        "url": _dm_redirect_url(team_id, user_id, bot_token),
+                        # Asks "are you sure" first instead of jumping
+                        "action_id": "v2_bia_change_file_ask",
+                        "value": team_id,
                     },
                     {
                         "type": "button",
@@ -538,8 +572,8 @@ def build_bia_upload_card(team_id: str, user_id: str = "", bot_token: str = "") 
                     {
                         "type": "button",
                         "text": {"type": "plain_text", "text": "Want to change the file? Click here", "emoji": True},
-                        "action_id": "v2_bia_refresh",
-                        "url": _dm_redirect_url(team_id, user_id, bot_token),
+                        "action_id": "v2_bia_change_file_ask",
+                        "value": team_id,
                     },
                     {
                         "type": "button",
@@ -558,8 +592,8 @@ def build_bia_upload_card(team_id: str, user_id: str = "", bot_token: str = "") 
                     {
                         "type": "button",
                         "text": {"type": "plain_text", "text": "Want to change the file? Click here", "emoji": True},
-                        "action_id": "v2_bia_refresh",
-                        "url": _dm_redirect_url(team_id, user_id, bot_token),
+                        "action_id": "v2_bia_change_file_ask",
+                        "value": team_id,
                     },
                     {
                         "type": "button",

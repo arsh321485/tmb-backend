@@ -984,6 +984,24 @@ def handle_block_action_v2(payload: dict) -> None:
             open_modal(trigger_id, plan, bot_token, top_channel_id, top_message_ts)
         return
 
+    if action_id == "v2_bia_change_file_ask":
+        from .bia_upload_v2_data import _latest_plan, build_bia_remove_confirm_card
+
+        plan = _latest_plan(slack_team_id) if slack_team_id else None
+        filename = plan.filename if plan else "the current file"
+        _replace_message(
+            response_url,
+            with_nav_bar_v2(build_bia_remove_confirm_card(slack_team_id, filename, current_user_id, bot_token), "bia_upload"),
+        )
+        return
+
+    if action_id in ("v2_bia_change_file_yes", "v2_bia_change_file_no"):
+        # "Yes" already opened the real DM via the button's own url (same
+        # redirect the old one-click button used) -- either way, back to
+        # the normal upload card instead of leaving the confirm screen up.
+        _redraw_bia_upload(response_url, slack_team_id, top_channel_id, top_message_ts, current_user_id, bot_token)
+        return
+
     if action_id == "v2_bia_refresh":
         from .bia_upload_v2_data import _latest_plan, build_draft_failed_card, build_draft_requested_card
         from .models_v2 import DraftBiaRequest
