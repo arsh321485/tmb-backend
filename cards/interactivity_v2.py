@@ -915,7 +915,7 @@ def handle_block_action_v2(payload: dict) -> None:
                 current_page = persistence_v2.load_bia_services_page(slack_team_id)
                 step = 1 if action_id == "v2_bia_services_next" else -1
                 _, total_pages, _, _ = _services_groups(plan, current_page)
-                new_page = (current_page + step) % total_pages
+                new_page = max(0, min(current_page + step, total_pages - 1))
                 persistence_v2.save_bia_services_page(slack_team_id, new_page)
         _redraw_bia_upload(response_url, slack_team_id, top_channel_id, top_message_ts, current_user_id, bot_token)
         return

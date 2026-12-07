@@ -475,25 +475,30 @@ def build_bia_upload_card(team_id: str, user_id: str = "", bot_token: str = "") 
     blocks = [{"type": "image", "image_url": image_url, "alt_text": "Services found with an RTO"}]
 
     if total_pages > 1:
-        blocks.append(
-            {
-                "type": "actions",
-                "elements": [
-                    {
-                        "type": "button",
-                        "text": {"type": "plain_text", "text": "← Previous", "emoji": True},
-                        "action_id": "v2_bia_services_prev",
-                        "value": team_id,
-                    },
-                    {
-                        "type": "button",
-                        "text": {"type": "plain_text", "text": "Next →", "emoji": True},
-                        "action_id": "v2_bia_services_next",
-                        "value": team_id,
-                    },
-                ],
-            }
-        )
+        # Slack buttons have no real "disabled" state -- hide Previous on
+        # the first page and Next on the last instead of showing a button
+        # that would otherwise wrap back around (confirmed live: with
+        # both always shown, the handler wrapped page 4 -> 1 on Next).
+        pager_elements = []
+        if current_page > 0:
+            pager_elements.append(
+                {
+                    "type": "button",
+                    "text": {"type": "plain_text", "text": "← Previous", "emoji": True},
+                    "action_id": "v2_bia_services_prev",
+                    "value": team_id,
+                }
+            )
+        if current_page < total_pages - 1:
+            pager_elements.append(
+                {
+                    "type": "button",
+                    "text": {"type": "plain_text", "text": "Next →", "emoji": True},
+                    "action_id": "v2_bia_services_next",
+                    "value": team_id,
+                }
+            )
+        blocks.append({"type": "actions", "elements": pager_elements})
         blocks.append(
             {
                 "type": "context",
