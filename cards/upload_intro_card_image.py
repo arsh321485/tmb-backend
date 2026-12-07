@@ -23,7 +23,7 @@ from .card_image_common import (
 
 # Bump this whenever render_upload_intro_card_image's drawing changes
 # -- see get_upload_intro_card_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v6"
+_TEMPLATE_VERSION = "v7"
 
 _DOC_ICON_FG = TEAL
 _DOC_ICON_BG = TEAL_BG
@@ -116,7 +116,7 @@ def render_upload_intro_card_image() -> bytes:
     options = [
         (
             pad, _DOC_ICON_BG, _draw_doc_icon, "Yes, I have it",
-            "Send it to the app — we read it in 1-3 minutes", True,
+            "Send it to the app — we read it in 1-3 minutes", False,
         ),
         (
             pad + col_w + col_gap, _LIST_ICON_BG, _draw_list_icon, "Not yet",
