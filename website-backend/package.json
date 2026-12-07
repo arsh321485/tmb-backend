@@ -1,0 +1,14 @@
+{
+  "name": "testmyplan-threats-backend",
+  "version": "1.0.0",
+  "description": "Collects live threat intelligence (ransomware claims, cyberattack press reports, data breaches, CISA KEV) and serves it to the TestMyPlan website.",
+  "main": "src/server.js",
+  "private": true,
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/api.test.js",
+    "build:regulators": "node tools/build-regulators.js",
+    "patch-site": "node tools/patch.js"
+  }
+}
