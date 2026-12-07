@@ -33,6 +33,8 @@ urlpatterns = [
     # one Render service for everything instead of a second deployment,
     # reached under its own sub-paths rather than a separate URL.
     path("", include("livethreats.urls")),
+    # Stripe checkout for the pricing page (same one-backend pattern).
+    path("", include("billing.urls")),
     # Real public URLs for images referenced from Slack cards (e.g. the
     # Welcome banner, and the per-role card images rendered on the fly
     # under static_assets/generated/) -- Slack fetches these itself, so

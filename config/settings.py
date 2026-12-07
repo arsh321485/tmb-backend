@@ -54,6 +54,7 @@ INSTALLED_APPS = [
     "scenario_portal",
     "chatbot",
     "livethreats",
+    "billing",
 ]
 
 MIDDLEWARE = [
@@ -119,6 +120,10 @@ TMP_TRUST_PROXY = config("TMP_TRUST_PROXY", default=True, cast=bool)
 TMP_GEO_DOWNLOAD = config("TMP_GEO_DOWNLOAD", default=True, cast=bool)
 TMP_GEO_DB_FILE = config("TMP_GEO_DB_FILE", default="")
 TMP_GEO_DB_URL = config("TMP_GEO_DB_URL", default="")
+
+# --- Stripe (pricing page checkout) ---
+STRIPE_PUBLISHABLE_KEY = config("STRIPE_PUBLISHABLE_KEY", default="")
+STRIPE_SECRET_KEY = config("STRIPE_SECRET_KEY", default="")
 
 # --- Slack OAuth ---
 SLACK_CLIENT_ID = config("SLACK_CLIENT_ID", default="")
