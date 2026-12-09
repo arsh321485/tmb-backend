@@ -54,6 +54,7 @@ def refresh(key: str) -> bool:
                 set__type=item["type"], set__title=item["title"], set__meta_text=item.get("meta", ""),
                 set__d=item["d"], set__url=item.get("url") or None, set__c=item.get("c") or None,
                 set__s=item.get("s") or None, set__n=item.get("n"), set__rw=bool(item.get("rw")),
+                set__src=item.get("src") or None, set__src_url=item.get("srcUrl") or None,
                 set_on_insert__first_seen=now, upsert=True,
             )
         _prune(key, source["retain_days"])
@@ -161,6 +162,10 @@ def item_to_dict(item: ThreatItem) -> dict:
         out["n"] = item.n
     if item.rw:
         out["rw"] = True
+    if item.src:
+        out["src"] = item.src
+    if item.src_url:
+        out["srcUrl"] = item.src_url
     return out
 
 

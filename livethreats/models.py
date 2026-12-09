@@ -29,6 +29,8 @@ class ThreatItem(me.Document):
     s = me.StringField(required=False)
     n = me.IntField(required=False)
     rw = me.BooleanField(default=False)
+    src = me.StringField(required=False)
+    src_url = me.StringField(required=False)
     first_seen = me.DateTimeField(default=datetime.datetime.utcnow)
 
     meta = {"collection": "live_threat_items", "indexes": ["type", "-d", "c"]}

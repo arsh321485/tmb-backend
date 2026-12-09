@@ -12,6 +12,7 @@ changes beyond pointing at this app's own /api/threats instead.
 import datetime
 import hashlib
 import re
+import urllib.parse
 
 import requests
 from django.conf import settings
@@ -105,7 +106,15 @@ def _fetch_ransomware() -> list[dict]:
             + "|" + (v.get("victim") or v.get("post_title") or v.get("website") or "")
             + "|" + (v.get("discovered") or v.get("attackdate") or "")
         )
-        items.append({"id": item_id, "type": "ransomware", "title": title, "meta": meta, "d": date, "c": code, "s": sector})
+        group_raw = v.get("group") or v.get("group_name") or ""
+        src_url = (
+            "https://www.ransomware.live/group/" + urllib.parse.quote(group_raw.lower())
+            if group_raw else "https://www.ransomware.live/recentvictims"
+        )
+        items.append({
+            "id": item_id, "type": "ransomware", "title": title, "meta": meta, "d": date, "c": code, "s": sector,
+            "src": "ransomware.live", "srcUrl": src_url,
+        })
     return items
 
 
@@ -126,10 +135,11 @@ def _fetch_attack() -> list[dict]:
         date = parse_date(v.get("date") or v.get("added") or v.get("published"))
         if not date:
             continue
-        meta = " · ".join(filter(None, [country_name(code), f"via {host}" if host else ""])) or "Press report"
+        meta = country_name(code) or "Press report"
         items.append({
             "id": "at-" + _hash(url_ or title), "type": "attack", "title": title or "Reported cyberattack",
             "meta": meta, "d": date, "url": url_, "c": code,
+            "src": host or "ransomware.live press tracker", "srcUrl": url_ or "https://www.ransomware.live",
         })
     return items
 
@@ -147,9 +157,11 @@ def _fetch_breach() -> list[dict]:
         count = v.get("PwnCount") or 0
         classes = (v.get("DataClasses") or [])[:3]
         meta = f"{count:,} accounts" + (" · " + ", ".join(classes) if classes else "")
+        breach_url = "https://haveibeenpwned.com/PwnedWebsites#" + urllib.parse.quote(str(v.get("Name", "")))
         items.append({
             "id": "br-" + _hash(v.get("Name", "")), "type": "breach", "title": _clip(v.get("Title", ""), 160) + " data breach",
-            "meta": meta, "d": date, "n": count, "url": "https://haveibeenpwned.com/PwnedWebsites#" + str(v.get("Name", "")),
+            "meta": meta, "d": date, "n": count, "url": breach_url,
+            "src": "Have I Been Pwned", "srcUrl": breach_url,
         })
     return items
 
@@ -181,6 +193,8 @@ def _fetch_kev() -> list[dict]:
             "title": f"{cve} · {v.get('vendorProject', '')} {v.get('product', '')}",
             "meta": v.get("vulnerabilityName", "") + (" · used in ransomware" if used_in_rw else ""),
             "d": date, "url": "https://nvd.nist.gov/vuln/detail/" + cve, "rw": used_in_rw,
+            "src": "CISA KEV",
+            "srcUrl": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog?search_api_fulltext=" + urllib.parse.quote(cve),
         })
     return items
 
