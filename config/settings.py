@@ -55,6 +55,7 @@ INSTALLED_APPS = [
     "chatbot",
     "livethreats",
     "billing",
+    "partners",
 ]
 
 MIDDLEWARE = [

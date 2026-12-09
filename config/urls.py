@@ -35,6 +35,9 @@ urlpatterns = [
     path("", include("livethreats.urls")),
     # Stripe checkout for the pricing page (same one-backend pattern).
     path("", include("billing.urls")),
+    # Partners page application form (was a pure UI mockup before -- see
+    # partners app docstring).
+    path("", include("partners.urls")),
     # Real public URLs for images referenced from Slack cards (e.g. the
     # Welcome banner, and the per-role card images rendered on the fly
     # under static_assets/generated/) -- Slack fetches these itself, so
