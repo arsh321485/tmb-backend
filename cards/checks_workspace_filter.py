@@ -23,9 +23,6 @@ _EXCLUDED_TEAM_IDS = {
     "T0CB2K5VD2T", "T0CF0RHF5E2", "T0CF5AMGX33", "T0CEN3KA607", "T0CJFG3JG76",
     "T0CK6AQRZAL", "T0CLWMFKW8H", "T0CLNK2PH3M", "T0CLSUDHAKY", "T0CLZC2Q0TE",
     "T0CM5RK5NEM",
-    # Added on request: stop the reminder/escalation flood for "loca" too,
-    # for now -- re-enable later by removing this line.
-    "T0CLTSG8Y0N",
 }
 
 
