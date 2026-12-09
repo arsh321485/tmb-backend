@@ -172,18 +172,16 @@ def _handle_app_home_opened(event, team_id, bot_token):
     (the DM to this app, under Messages), since that's the one thing
     someone opening this tab might genuinely be looking for.
     """
+    from django.conf import settings
+
+    from cards.home_tab_welcome_card_image import get_home_tab_welcome_card_image_url
+
     slack_user_id = event.get("user", "")
+    image_url = get_home_tab_welcome_card_image_url(settings.BACKEND_URL)
     card = {
         "type": "home",
         "blocks": [
-            {"type": "header", "text": {"type": "plain_text", "text": "Welcome to TestMyPlan 👋", "emoji": True}},
-            {
-                "type": "section",
-                "text": {
-                    "type": "mrkdwn",
-                    "text": "📎  To upload your BIA/BCP, open *Messages* (the next tab) and send the file there — I'll read it automatically.\n\n🧭  Admins, Threat Profile, Teams and Trigger are all waiting for you in that same conversation.",
-                },
-            },
+            {"type": "image", "image_url": image_url, "alt_text": "Welcome to TestMyPlan"},
         ],
     }
 
