@@ -51,6 +51,19 @@ def _iso2(value) -> str:
     return value if re.match(r"^[A-Z]{2}$", value) else ""
 
 
+_NON_LATIN_SCRIPT = re.compile(
+    r"[぀-ヿ㐀-鿿가-힯֐-׿؀-ۿЀ-ӿ฀-๿]"
+)
+
+
+def _is_english_title(title: str) -> bool:
+    """The attack feed aggregates global press reports, including
+    non-English outlets (Japanese, Korean, Arabic, Cyrillic, Thai…).
+    This is an English-language site, so skip titles in another
+    script entirely rather than show untranslated text."""
+    return not _NON_LATIN_SCRIPT.search(title or "")
+
+
 def parse_date(value):
     """Upstream feeds use several date formats -- return a datetime or
     None. Clamps obviously future-dated records (bad upstream clocks)
@@ -132,6 +145,8 @@ def _fetch_attack() -> list[dict]:
             m = re.match(r"^https?://(?:www\.)?([^/]+)", url_)
             host = m.group(1) if m else ""
         title = _clip(v.get("title") or v.get("victim") or "", 220)
+        if not _is_english_title(title):
+            continue
         date = parse_date(v.get("date") or v.get("added") or v.get("published"))
         if not date:
             continue
