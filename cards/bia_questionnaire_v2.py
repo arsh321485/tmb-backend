@@ -308,8 +308,25 @@ def handle_context_submission(payload: dict, bot_token: str) -> None:
     _push_update(bot_token, meta.get("channel_id", ""), meta.get("message_ts", ""), build_activities_card(q))
 
 
+# Common department activities, offered as a checklist so people don't have
+# to guess what counts as an "activity" -- the checkbox label IS the name;
+# anything not listed goes in the free-text "Other" box below.
+COMMON_ACTIVITIES = [
+    "Payroll processing", "Customer support / ticketing", "Order fulfillment / shipping",
+    "Invoice & billing", "Email & communications", "Website / checkout",
+    "Data backup & storage", "HR onboarding", "IT helpdesk",
+    "Accounting / finance ops", "Procurement / vendor management", "Sales / CRM",
+][:10]  # Slack's checkboxes element caps at 10 options per block
+
+
 def open_activities_modal(trigger_id: str, q, bot_token: str, channel_id: str = "", message_ts: str = "") -> None:
-    existing = "\n".join(f"{a.get('name', '')} | {a.get('description', '')}" for a in q.activities)
+    existing_names = {a.get("name", "") for a in q.activities}
+    other_lines = "\n".join(a.get("name", "") for a in q.activities if a.get("name", "") not in COMMON_ACTIVITIES)
+    checkbox_options = [{"text": {"type": "plain_text", "text": name}, "value": name} for name in COMMON_ACTIVITIES]
+    initial_options = [opt for opt in checkbox_options if opt["value"] in existing_names]
+    checkboxes_element = {"type": "checkboxes", "action_id": "value", "options": checkbox_options}
+    if initial_options:
+        checkboxes_element["initial_options"] = initial_options
     view = {
         "type": "modal",
         "callback_id": CALLBACK_ID_ACTIVITIES,
@@ -320,9 +337,17 @@ def open_activities_modal(trigger_id: str, q, bot_token: str, channel_id: str = 
         "blocks": [
             {
                 "type": "input",
-                "block_id": "activities",
-                "label": {"type": "plain_text", "text": f"Activities (one per line, \"Name | short description\"), up to {MAX_ACTIVITIES}"},
-                "element": {"type": "plain_text_input", "action_id": "value", "multiline": True, "initial_value": existing},
+                "block_id": "common_activities",
+                "optional": True,
+                "label": {"type": "plain_text", "text": f"Pick the ones your department does (up to {MAX_ACTIVITIES})"},
+                "element": checkboxes_element,
+            },
+            {
+                "type": "input",
+                "block_id": "other_activities",
+                "optional": True,
+                "label": {"type": "plain_text", "text": "Other activities (one per line, optional)"},
+                "element": {"type": "plain_text_input", "action_id": "value", "multiline": True, "initial_value": other_lines},
             },
         ],
     }
@@ -340,23 +365,30 @@ def handle_activities_submission(payload: dict, bot_token: str) -> None:
         return
     q = _get_or_create(team_id)
     values = view.get("state", {}).get("values", {})
-    raw = _text_value(values, "activities")
+    selected = values.get("common_activities", {}).get("value", {}).get("selected_options") or []
+    checked_names = [opt.get("value", "").strip()[:150] for opt in selected if opt.get("value", "").strip()]
+    raw_other = _text_value(values, "other_activities")
 
     existing_by_name = {a.get("name", ""): a for a in q.activities}
     new_activities = []
-    for line in raw.splitlines():
+    for name in checked_names:
+        prior = existing_by_name.get(name, {})
+        new_activities.append({**prior, "name": name, "description": ""})
+        if len(new_activities) >= MAX_ACTIVITIES:
+            break
+    for line in raw_other.splitlines():
+        if len(new_activities) >= MAX_ACTIVITIES:
+            break
         line = line.strip()
         if not line:
             continue
         name, _, description = line.partition("|")
         name = name.strip()[:150]
         description = description.strip()[:500]
-        if not name:
+        if not name or name in {a["name"] for a in new_activities}:
             continue
         prior = existing_by_name.get(name, {})
         new_activities.append({**prior, "name": name, "description": description})
-        if len(new_activities) >= MAX_ACTIVITIES:
-            break
     q.activities = new_activities
     q.step = "assess" if new_activities else "activities"
     q.save()
