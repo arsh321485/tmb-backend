@@ -35,11 +35,15 @@ def create_checkout_session(request):
         price_data["recurring"] = {"interval": plan["interval"]}
 
     frontend_base = settings.FRONTEND_URL.rstrip("/")
+    # Local testing only: BILLING_SUCCESS_URL (set in .env, never in
+    # production) overrides the default pricing-page redirect so a
+    # locally-running frontend's /billing/success page gets hit instead.
+    success_url = settings.BILLING_SUCCESS_URL or f"{frontend_base}/home/pricing?checkout=success&plan={plan_key}"
     try:
         session = stripe.checkout.Session.create(
             mode=plan["mode"],
             line_items=[{"price_data": price_data, "quantity": 1}],
-            success_url=f"{frontend_base}/home/pricing?checkout=success&plan={plan_key}",
+            success_url=success_url,
             cancel_url=f"{frontend_base}/home/pricing?checkout=cancel",
         )
     except stripe.error.StripeError as exc:

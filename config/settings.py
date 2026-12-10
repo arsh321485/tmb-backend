@@ -99,6 +99,11 @@ SESSION_COOKIE_SECURE = True
 
 # Where to send the browser after a successful Slack/Teams login
 FRONTEND_URL = config("FRONTEND_URL", default="http://localhost:5173")
+
+# Local testing only -- overrides billing's Stripe success_url. Never set
+# this in production; leave it unset there and it falls back to the normal
+# pricing-page redirect.
+BILLING_SUCCESS_URL = config("BILLING_SUCCESS_URL", default="")
 FRONTEND_LOGIN_SUCCESS_PATH = config("FRONTEND_LOGIN_SUCCESS_PATH", default="/dashboard")
 FRONTEND_LOGIN_ERROR_PATH = config("FRONTEND_LOGIN_ERROR_PATH", default="/login")
 
