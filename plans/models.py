@@ -66,7 +66,7 @@ class Plan(me.Document):
     # ai_draft plan must go through the confirmation questions
     # (cards/draft_confirmation_modal_v2.py) before it counts as approved,
     # since nothing in it has been confirmed by the client yet.
-    generation_source = me.StringField(required=False, default="upload", choices=("upload", "ai_draft"))
+    generation_source = me.StringField(required=False, default="upload", choices=("upload", "ai_draft", "bia_questionnaire"))
     # The ir_onboarding_crew's draft_context_profile.json items, kept
     # for the confirmation modal's "research summary" section -- only
     # set when generation_source == "ai_draft".

@@ -195,6 +195,45 @@ class DraftBiaRequest(me.Document):
     meta = {"collection": "draft_bia_requests", "strict": False}
 
 
+class BiaQuestionnaire(me.Document):
+    """
+    Guided Q&A path that replaces GRC Department's ~4-week course and
+    the AI-generated draft's unreliable research pipeline (sir's call)
+    -- a step-by-step, ISO 22301:2019 clause 8.2.2 aligned form the
+    respondent fills in directly inside Slack, so the result is real
+    data from a real person instead of a guess. Ported from the
+    bia-capture reference project's engine.js/questionnaire.js.
+
+    One open questionnaire per team at a time (unique team_id). `step`
+    is one of "context", "activities", "assess" (working through
+    `activities`), "review", "champion_approval", "countersigned".
+    Each entry in `activities` holds that activity's own impact/
+    recovery/resources answers plus the derived mtpd_minutes/rto_minutes/
+    tier computed from them -- same shape plans/resilience_map.py
+    produces, so the result slots into the existing Threat Profile
+    pipeline unmodified via Plan.resilience_map/generation_source.
+    """
+
+    team_id = me.StringField(required=True, unique=True)
+    started_by_user_id = me.StringField(required=False)
+    step = me.StringField(
+        choices=("context", "activities", "assess", "review", "champion_approval", "countersigned"),
+        default="context",
+    )
+    context = me.DictField(default=dict)  # dept_purpose, dept_head, headcount, sites, peak_periods
+    activities = me.ListField(me.DictField(), default=list)  # [{name, description, impact:{}, recovery:{}, resources:{}, mtpd_minutes, rto_minutes, tier}]
+    assumptions = me.StringField(default="")
+    attested_by_user_id = me.StringField(required=False)
+    attested_at = me.DateTimeField(required=False)
+    champion_user_id = me.StringField(required=False)
+    approved_by_champion_at = me.DateTimeField(required=False)
+    countersigned_by_user_id = me.StringField(required=False)
+    countersigned_at = me.DateTimeField(required=False)
+    created_at = me.DateTimeField(default=datetime.datetime.utcnow)
+
+    meta = {"collection": "bia_questionnaires", "strict": False}
+
+
 class Team(me.Document):
     """A response team for one module in one workspace (e.g. "Incident Response Team" for Cybersecurity)."""
 
