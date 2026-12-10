@@ -96,8 +96,13 @@ def handle_submission(payload: dict, bot_token: str) -> None:
     state["assigned"][module_id] = invited_code
     persistence_v2.save_admins_state(team_id, state["assigned"])
 
+    from workspaces.models import Workspace
+
+    ws = Workspace.objects(team_id=team_id).first()
+    entitled_modules = ws.entitled_modules if ws and ws.paid and ws.entitled_modules else None
+
     people = get_workspace_people(bot_token)
-    card = with_nav_bar_v2(build_admins_card(state, people, current_user_id), "admins")
+    card = with_nav_bar_v2(build_admins_card(state, people, current_user_id, entitled_modules), "admins")
     requests.post(
         f"{SLACK_API_BASE}/chat.update",
         headers={"Authorization": f"Bearer {bot_token}"},

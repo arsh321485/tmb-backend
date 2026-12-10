@@ -135,3 +135,28 @@ def send_new_design_preview(team_id: str, installer_slack_user_id: str, bot_toke
         post_card_to_channel(channel_id, card, bot_token)
     except SlackApiError:
         logger.exception("Failed to post new-design welcome card for team %s", team_id)
+
+
+def unlock_after_payment(team_id: str, installer_slack_user_id: str, bot_token: str) -> None:
+    """
+    Paywall unlock (sir's call, confirmed): a brand-new workspace gets
+    cards/paywall_v2.py's locked pricing channel instead of the real
+    Command Center right after OAuth. This is what billing/webhooks.py
+    calls once Stripe confirms `checkout.session.completed` -- same
+    create-channel-and-post-Welcome-card work send_new_design_preview
+    always did, just moved to run on confirmed payment instead of
+    unconditionally on install. Guarded by claim_onboarding() the same
+    way, so a Stripe webhook retry can't post the Welcome card twice.
+    """
+    from workspaces.models import Workspace, claim_onboarding
+
+    if not claim_onboarding(team_id):
+        return
+    send_new_design_preview(team_id, installer_slack_user_id, bot_token)
+
+    if installer_slack_user_id:
+        from .intro_card_v2 import send_intro_dm
+
+        workspace = Workspace.objects(team_id=team_id).first()
+        recipient_name = _real_user_name(installer_slack_user_id, bot_token)
+        send_intro_dm(installer_slack_user_id, recipient_name, workspace.team_name if workspace else "", bot_token)

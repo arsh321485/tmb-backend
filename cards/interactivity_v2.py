@@ -154,9 +154,21 @@ def _breadcrumb_from_nav(nav: dict, team_id: str = "") -> dict:
     }
 
 
-def _redraw_admins(response_url: str, bot_token: str, current_user_id: str, state: dict) -> None:
+def _entitled_modules(team_id: str) -> list | None:
+    """None means unrestricted -- see build_admins_card's own docstring."""
+    if not team_id:
+        return None
+    from workspaces.models import Workspace
+
+    ws = Workspace.objects(team_id=team_id).first()
+    if not ws or not ws.paid:
+        return None
+    return ws.entitled_modules or None
+
+
+def _redraw_admins(response_url: str, bot_token: str, current_user_id: str, state: dict, team_id: str = "") -> None:
     people = get_workspace_people(bot_token)
-    _replace_message(response_url, with_nav_bar_v2(build_admins_card(state, people, current_user_id), "admins"))
+    _replace_message(response_url, with_nav_bar_v2(build_admins_card(state, people, current_user_id, _entitled_modules(team_id)), "admins"))
 
 
 def _redraw_bia_upload(response_url: str, slack_team_id: str, channel_id: str = "", message_ts: str = "", user_id: str = "", bot_token: str = "") -> None:
@@ -197,6 +209,18 @@ def handle_block_action_v2(payload: dict) -> None:
     bot_token = get_bot_token(slack_team_id)
     top_channel_id = payload.get("channel", {}).get("id", "")
     top_message_ts = payload.get("message", {}).get("ts", "")
+
+    if action_id.startswith("v2_paywall_module_"):
+        from .paywall_v2 import build_paywall_card, read_selected_modules
+
+        selected = read_selected_modules(message_blocks)
+        plan_key = action_id[len("v2_paywall_module_"):]
+        picked = (action.get("selected_option") or {}).get("value", "")
+        if picked:
+            selected[plan_key] = picked
+        if response_url:
+            _replace_message(response_url, build_paywall_card(slack_team_id, selected), bot_token, top_channel_id, top_message_ts)
+        return
 
     if action_id == "v2_orgsetup_continue":
         from . import threat_profile_review_v2
@@ -458,7 +482,7 @@ def handle_block_action_v2(payload: dict) -> None:
     # on the website signup form and saved to the real OrgProfile, just
     # never shown or editable inside Slack.
     if action_id == "v2_welcome_next":
-        _redraw_admins(response_url, bot_token, current_user_id, persistence_v2.load_admins_state(slack_team_id))
+        _redraw_admins(response_url, bot_token, current_user_id, persistence_v2.load_admins_state(slack_team_id), slack_team_id)
         return
 
     if action_id == "v2_nav_jump__welcome":
@@ -760,7 +784,7 @@ def handle_block_action_v2(payload: dict) -> None:
         return
 
     if action_id == "v2_nav_jump__admins":
-        _redraw_admins(response_url, bot_token, current_user_id, persistence_v2.load_admins_state(slack_team_id))
+        _redraw_admins(response_url, bot_token, current_user_id, persistence_v2.load_admins_state(slack_team_id), slack_team_id)
         return
 
     if action_id == "v2_admin_toggle_modules":
@@ -774,7 +798,7 @@ def handle_block_action_v2(payload: dict) -> None:
             if mod_id in ("bc", "cyber", "privacy") and mod_id not in selected:
                 state["assigned"].pop(mod_id, None)
         persistence_v2.save_admins_state(slack_team_id, state["assigned"])
-        _redraw_admins(response_url, bot_token, current_user_id, state)
+        _redraw_admins(response_url, bot_token, current_user_id, state, slack_team_id)
         return
 
     if action_id == "v2_admin_take_all":
@@ -784,14 +808,14 @@ def handle_block_action_v2(payload: dict) -> None:
         state["assigned"]["plans_bia"] = current_user_id
         state["expanded"] = None
         persistence_v2.save_admins_state(slack_team_id, state["assigned"])
-        _redraw_admins(response_url, bot_token, current_user_id, state)
+        _redraw_admins(response_url, bot_token, current_user_id, state, slack_team_id)
         return
 
     if action_id == "v2_admin_assign_open":
         state = read_admins_state(message_blocks)
         state["expanded"] = action.get("value", "")
         state["delegate_pick"] = None
-        _redraw_admins(response_url, bot_token, current_user_id, state)
+        _redraw_admins(response_url, bot_token, current_user_id, state, slack_team_id)
         return
 
     if action_id == "v2_admin_pick_self":
@@ -807,7 +831,7 @@ def handle_block_action_v2(payload: dict) -> None:
             # to someone else (confirmed live: self-assigning showed no
             # card at all before this).
             admin_notify_v2.send_admin_assigned_dm(slack_team_id, mod_id, current_user_id, bot_token)
-        _redraw_admins(response_url, bot_token, current_user_id, state)
+        _redraw_admins(response_url, bot_token, current_user_id, state, slack_team_id)
         return
 
     if action_id.startswith("v2_admin_pick_person__"):
@@ -818,7 +842,7 @@ def handle_block_action_v2(payload: dict) -> None:
             admin_notify_v2.send_admin_assigned_dm(slack_team_id, mod_id, code, bot_token)
         state["expanded"] = None
         persistence_v2.save_admins_state(slack_team_id, state["assigned"])
-        _redraw_admins(response_url, bot_token, current_user_id, state)
+        _redraw_admins(response_url, bot_token, current_user_id, state, slack_team_id)
         return
 
     # "+ Invite by email" -- real modal (Full name + email). Honest
@@ -842,7 +866,7 @@ def handle_block_action_v2(payload: dict) -> None:
         state = read_admins_state(message_blocks)
         state["expanded"] = None
         state["delegate_pick"] = None
-        _redraw_admins(response_url, bot_token, current_user_id, state)
+        _redraw_admins(response_url, bot_token, current_user_id, state, slack_team_id)
         return
 
     if action_id == "v2_admin_overflow":
@@ -855,7 +879,7 @@ def handle_block_action_v2(payload: dict) -> None:
             state["assigned"].pop(mod_id, None)
             state["expanded"] = mod_id
         persistence_v2.save_admins_state(slack_team_id, state["assigned"])
-        _redraw_admins(response_url, bot_token, current_user_id, state)
+        _redraw_admins(response_url, bot_token, current_user_id, state, slack_team_id)
         return
 
     # "Continue" on Admins -- advances to Upload & Analysis (BIA/BCP upload).

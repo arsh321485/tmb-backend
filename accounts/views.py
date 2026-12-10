@@ -8,10 +8,8 @@ from django.views.decorators.http import require_GET
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from cards.onboarding_v2 import send_new_design_preview
-
 from .models import SlackAccount, TeamsAccount, User
-from workspaces.models import Workspace, claim_onboarding
+from workspaces.models import Workspace
 
 
 def _is_valid_website_url(value: str) -> bool:
@@ -208,7 +206,12 @@ def slack_callback(request):
 
     if is_new_workspace:
         _attach_pending_org_profile(request, team_id)
-        _finish_new_workspace_onboarding(team_id, authed_user_id, bot_token)
+        # Paywall (sir's call, confirmed): a brand-new workspace no longer
+        # gets the real Command Center for free here -- it gets a locked
+        # pricing card instead (cards/paywall_v2.py). The real onboarding
+        # (cards/onboarding_v2.py::unlock_after_payment) only runs once
+        # billing/webhooks.py confirms a real Stripe payment.
+        _send_paywall_card(team_id, bot_token)
         # Chain straight into the second Slack app's own "Allow" screen --
         # same workspace, no form again. Slack already knows who they are,
         # so this is just one more consent click, not a repeat sign-up.
@@ -251,35 +254,23 @@ def _attach_pending_org_profile(request, team_id: str) -> None:
     pending.delete()
 
 
-def _finish_new_workspace_onboarding(team_id: str, authed_user_id: str, bot_token: str) -> None:
+def _send_paywall_card(team_id: str, bot_token: str) -> None:
     """
-    Creates #testmyplan-command-center, invites the installer, and posts
-    the Welcome card.
-
-    Guarded by claim_onboarding() so this can never run twice for the
-    same workspace (confirmed live: a slow request plus a retry caused
-    2-3 duplicate Welcome cards before this guard existed).
+    Replaces the old straight-to-Command-Center onboarding for a
+    brand-new workspace: posts the locked pricing card instead (sir's
+    call, confirmed design). cards/onboarding_v2.py::unlock_after_payment
+    does the actual Command Center setup once a real Stripe payment
+    comes through (billing/webhooks.py).
     """
-    if not claim_onboarding(team_id):
-        return
-    # Clicking "Allow" should land the admin straight on the real
-    # TestMyPlan Command Center -- no more #ir-war-room, #privacy-bridge
-    # or #general mockup channels/content (removed per request).
-    send_new_design_preview(team_id, authed_user_id, bot_token)
+    from cards.paywall_v2 import send_paywall_card
+    from cards.slack_client import SlackApiError
 
-    # The installer never gets Slack's own "team_join" event (they were
-    # already in the workspace before clicking Allow -- that event only
-    # fires for someone who joins afterwards), so cards/intro_card_v2.py's
-    # DM would otherwise never reach them even though every teammate
-    # added later gets it automatically. Send it to the installer here
-    # instead, same DM everyone else gets.
-    if authed_user_id:
-        from cards.intro_card_v2 import send_intro_dm
-        from cards.onboarding_v2 import _real_user_name
+    try:
+        send_paywall_card(team_id, bot_token)
+    except SlackApiError:
+        import logging
 
-        workspace = Workspace.objects(team_id=team_id).first()
-        recipient_name = _real_user_name(authed_user_id, bot_token)
-        send_intro_dm(authed_user_id, recipient_name, workspace.team_name if workspace else "", bot_token)
+        logging.getLogger(__name__).exception("Failed to post paywall card for team %s", team_id)
 
 
 # ---------------------------------------------------------------------------

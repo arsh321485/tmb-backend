@@ -200,18 +200,26 @@ _MODULE_TAGS = {
 }
 
 
-def build_admins_card(state: dict, people: list, current_user_id: str) -> dict:
+def build_admins_card(state: dict, people: list, current_user_id: str, entitled_modules: list | None = None) -> dict:
     """Rendered with the header/heading/module-box visuals as a real
     image (sir's "Select your modules" design) -- the actual toggle
     still has to be a real Slack checkboxes element underneath it
     (same reasoning as every other card with a genuine per-item click
-    target), re-rendered with the CURRENT on/off state every time."""
+    target), re-rendered with the CURRENT on/off state every time.
+
+    entitled_modules: which of TOGGLEABLE_MODULES this workspace actually
+    paid for (cards/paywall_v2.py + billing/webhooks.py) -- an Essentials
+    buyer who only paid for "cyber" shouldn't be able to toggle on the
+    other 3. None/empty means unrestricted, so workspaces that onboarded
+    before the paywall existed (Workspace.entitled_modules defaults to
+    []) aren't retroactively locked out of modules they already had."""
     from django.conf import settings
 
     from .module_select_card_image import get_module_select_card_image_url
 
     selected_modules = state.get("selected_modules") or ["bc", "cyber", "ot_ics", "privacy"]
-    toggleable = [mod for mod in MODULE_ADMINS if mod["id"] in TOGGLEABLE_MODULES]
+    allowed = set(entitled_modules) if entitled_modules else set(TOGGLEABLE_MODULES)
+    toggleable = [mod for mod in MODULE_ADMINS if mod["id"] in TOGGLEABLE_MODULES and mod["id"] in allowed]
     picked_count = sum(1 for mod in toggleable if mod["id"] in selected_modules)
 
     image_modules = [
