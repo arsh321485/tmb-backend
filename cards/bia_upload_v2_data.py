@@ -112,52 +112,6 @@ def build_bia_question_card() -> dict:
     }
 
 
-def build_grc_department_card() -> dict:
-    """The "No" answer -- flowchart used to route this to the GRC
-    Department (~4 week course) or an AI-generated draft (6-step
-    research pipeline, unreliable). Replaced (sir's call) with a guided
-    Q&A -- cards/bia_questionnaire_v2.py -- that produces real BIA data
-    straight from the department's own answers, faster than the course
-    and more trustworthy than the AI guess. GRC Department stays as a
-    kept alternative for anyone who still wants the formal course; the
-    old AI-draft path (v2_bia_generate_draft/DraftBiaRequest) is left
-    in place too, just no longer the default button here. Rendered as
-    a real image (sir's design) -- same template-code approach as the
-    other cards. Entirely static content, so this is one cached image
-    reused for everyone. The two action buttons stay real Slack buttons
-    underneath it."""
-    from django.conf import settings
-
-    from .grc_department_card_image import get_grc_department_card_image_url
-
-    image_url = get_grc_department_card_image_url(settings.BACKEND_URL)
-    return {
-        "blocks": [
-            {"type": "image", "image_url": image_url, "alt_text": "Choose your path"},
-            {
-                "type": "actions",
-                "elements": [
-                    {
-                        "type": "button",
-                        "text": {"type": "plain_text", "text": ":white_check_mark: I have it now", "emoji": True},
-                        "action_id": "v2_bia_have_doc_yes",
-                    },
-                    {
-                        "type": "button",
-                        "text": {"type": "plain_text", "text": ":clipboard: Answer a few questions instead", "emoji": True},
-                        "action_id": "v2_bcp_start",
-                        "style": "primary",
-                    },
-                ],
-            },
-            {
-                "type": "context",
-                "elements": [{"type": "mrkdwn", "text": ":bulb: Either way, nothing is final until you've reviewed and approved it."}],
-            },
-        ]
-    }
-
-
 def build_draft_requested_card(team_id: str) -> dict:
     """Shown right after the client asks for a generated draft -- confirms
     we have real org_name/website_url to work from (from signup, not

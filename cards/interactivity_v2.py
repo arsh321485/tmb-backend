@@ -920,41 +920,16 @@ def handle_block_action_v2(payload: dict) -> None:
         _redraw_bia_upload(response_url, slack_team_id, top_channel_id, top_message_ts, current_user_id, bot_token)
         return
 
-    if action_id == "v2_bia_have_doc_no":
-        from .bia_upload_v2_data import build_grc_department_card
+    if action_id in ("v2_bia_have_doc_no", "v2_bcp_start"):
+        # GRC Department course and the old 6-step AI draft generator
+        # (v2_bia_generate_draft/DraftBiaRequest) are both retired as
+        # options here (sir's call) -- "Not yet" now goes straight into
+        # the guided Q&A, no intermediate choice screen.
+        from . import bia_questionnaire_v2
 
-        _replace_message(response_url, with_nav_bar_v2(build_grc_department_card(), "bia_upload"))
+        q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
+        _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_activities_card(q), "bia_upload"))
         return
-
-    if action_id == "v2_bia_generate_draft":
-        import datetime
-        import threading
-
-        from .bia_upload_v2_data import build_draft_requested_card
-        from .models_v2 import DraftBiaRequest, OrgProfile
-
-        profile = OrgProfile.objects(team_id=slack_team_id).first() if slack_team_id else None
-        if slack_team_id:
-            DraftBiaRequest.objects(team_id=slack_team_id).update_one(
-                set__org_name=profile.org_name if profile else "",
-                set__website_url=profile.website_url if profile else "",
-                set__status="requested",
-                set__error_message="",
-                set__requested_at=datetime.datetime.utcnow(),
-                upsert=True,
-            )
-            # Real research (web search, DNS, breach lookups) takes a
-            # few minutes -- runs in the background, same pattern as a
-            # DM upload, with a live push to this card when it's done.
-            from plans.draft_generation import run_draft_generation_then_refresh
-
-            threading.Thread(
-                target=run_draft_generation_then_refresh, args=(slack_team_id, bot_token), daemon=True
-            ).start()
-        _replace_message(response_url, with_nav_bar_v2(build_draft_requested_card(slack_team_id), "bia_upload"))
-        return
-
-    if action_id == "v2_bcp_start":
         from . import bia_questionnaire_v2
 
         q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
