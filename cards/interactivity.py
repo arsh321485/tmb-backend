@@ -14,7 +14,7 @@ import logging
 
 import mongoengine
 
-from cards import add_service_modal_v2, admin_invite_modal_v2, ai_trigger_schedule_modal_v2, bia_upload_modal_v2, bulk_assign_modal_v2, draft_confirmation_modal_v2, edit_rtos_modal_v2, org_setup_v2, team_role_modal_v2, threat_profile_review_v2
+from cards import add_service_modal_v2, admin_invite_modal_v2, ai_trigger_schedule_modal_v2, bia_questionnaire_v2, bia_upload_modal_v2, bulk_assign_modal_v2, draft_confirmation_modal_v2, edit_rtos_modal_v2, org_setup_v2, team_role_modal_v2, threat_profile_review_v2
 from home_tab.models import ProcessedSlackEvent
 from workspaces.models import get_bot_token
 
@@ -195,6 +195,12 @@ def handle_view_submission(payload: dict) -> None:
         threat_profile_review_v2.handle_submission(payload, bot_token)
     elif callback_id == threat_profile_review_v2.CALLBACK_ID_EDIT:
         threat_profile_review_v2.handle_edit_submission(payload, bot_token)
+    elif callback_id == bia_questionnaire_v2.CALLBACK_ID_CONTEXT:
+        bia_questionnaire_v2.handle_context_submission(payload, bot_token)
+    elif callback_id == bia_questionnaire_v2.CALLBACK_ID_ACTIVITIES:
+        bia_questionnaire_v2.handle_activities_submission(payload, bot_token)
+    elif callback_id == bia_questionnaire_v2.CALLBACK_ID_ASSESS:
+        bia_questionnaire_v2.handle_assess_submission(payload, bot_token)
     else:
         logger.info("view_submission with no handler: callback_id=%s", callback_id)
 

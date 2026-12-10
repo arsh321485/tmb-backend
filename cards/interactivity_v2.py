@@ -954,6 +954,110 @@ def handle_block_action_v2(payload: dict) -> None:
         _replace_message(response_url, with_nav_bar_v2(build_draft_requested_card(slack_team_id), "bia_upload"))
         return
 
+    if action_id == "v2_bcp_start":
+        from . import bia_questionnaire_v2
+
+        q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
+        _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_activities_card(q), "bia_upload"))
+        return
+
+    if action_id == "v2_bcp_activities_open":
+        from . import bia_questionnaire_v2
+
+        trigger_id = payload.get("trigger_id", "")
+        q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
+        if trigger_id and bot_token:
+            bia_questionnaire_v2.open_activities_modal(trigger_id, q, bot_token, top_channel_id, top_message_ts)
+        return
+
+    if action_id == "v2_bcp_assess_open":
+        from . import bia_questionnaire_v2
+
+        trigger_id = payload.get("trigger_id", "")
+        q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
+        try:
+            idx = int(action.get("value", "0"))
+        except ValueError:
+            idx = 0
+        if trigger_id and bot_token:
+            bia_questionnaire_v2.open_assess_modal(trigger_id, q, idx, bot_token, top_channel_id, top_message_ts)
+        return
+
+    if action_id == "v2_bcp_review_open":
+        from . import bia_questionnaire_v2
+
+        q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
+        _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_review_card(q), "bia_upload"))
+        return
+
+    if action_id == "v2_bcp_submit":
+        from . import bia_questionnaire_v2
+        from .slack_client import SlackApiError, _call
+        from workspaces.models import get_first_admin
+
+        q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
+        q.step = "champion_approval"
+        q.save()
+        champion_id = get_first_admin(slack_team_id)
+        if champion_id == current_user_id:
+            champion_id = None
+        q.champion_user_id = champion_id or ""
+        q.save()
+        if champion_id and bot_token:
+            try:
+                opened = _call("conversations.open", bot_token, users=champion_id)
+                dm_channel_id = opened["channel"]["id"]
+                _call("chat.postMessage", bot_token, channel=dm_channel_id, **bia_questionnaire_v2.build_champion_approval_card(q))
+            except SlackApiError:
+                logger.exception("Couldn't send the BIA champion approval DM for team %s", slack_team_id)
+            _replace_message(
+                response_url,
+                with_nav_bar_v2({"blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": ":white_check_mark: Submitted -- your BCM Champion has been notified."}}]}, "bia_upload"),
+            )
+        else:
+            # No other admin to route to -- skip straight to countersign (sir's call: don't block on a step with nobody to do it).
+            _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_countersign_card(q), "bia_upload"))
+        return
+
+    if action_id == "v2_bcp_champion_approve":
+        from . import bia_questionnaire_v2
+        from .slack_client import SlackApiError, _call
+        import datetime
+
+        q = bia_questionnaire_v2._get_or_create(slack_team_id)
+        q.approved_by_champion_at = datetime.datetime.utcnow()
+        q.step = "countersigned"  # awaiting countersign, not yet final
+        q.save()
+        coordinator_id = q.started_by_user_id
+        if coordinator_id and bot_token:
+            try:
+                opened = _call("conversations.open", bot_token, users=coordinator_id)
+                dm_channel_id = opened["channel"]["id"]
+                _call("chat.postMessage", bot_token, channel=dm_channel_id, **bia_questionnaire_v2.build_countersign_card(q))
+            except SlackApiError:
+                logger.exception("Couldn't send the BIA countersign DM for team %s", slack_team_id)
+        _replace_message(response_url, with_nav_bar_v2({"blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": ":white_check_mark: Approved -- sent to the Coordinator to countersign."}}]}, "bia_upload"))
+        return
+
+    if action_id == "v2_bcp_champion_changes":
+        from . import bia_questionnaire_v2
+
+        q = bia_questionnaire_v2._get_or_create(slack_team_id)
+        q.step = "activities"
+        q.save()
+        _replace_message(response_url, with_nav_bar_v2({"blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": ":leftwards_arrow_with_hook: Sent back for changes."}}]}, "bia_upload"))
+        return
+
+    if action_id == "v2_bcp_countersign":
+        from . import bia_questionnaire_v2
+
+        q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
+        q.countersigned_by_user_id = current_user_id
+        q.save()
+        bia_questionnaire_v2.countersign_and_publish(q)
+        _replace_message(response_url, with_nav_bar_v2({"blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": ":white_check_mark: Countersigned and published to your Threat Profile."}}]}, "bia_upload"))
+        return
+
     if action_id == "v2_draft_review_open":
         from .bia_upload_v2_data import _latest_plan
         from .draft_confirmation_modal_v2 import open_modal
