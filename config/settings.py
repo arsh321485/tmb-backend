@@ -125,6 +125,11 @@ TMP_GEO_DB_URL = config("TMP_GEO_DB_URL", default="")
 # --- Stripe (pricing page checkout) ---
 STRIPE_PUBLISHABLE_KEY = config("STRIPE_PUBLISHABLE_KEY", default="")
 STRIPE_SECRET_KEY = config("STRIPE_SECRET_KEY", default="")
+# From the Stripe Dashboard webhook endpoint's "Signing secret" -- verifies
+# billing/webhooks.py's requests really came from Stripe. Must be set
+# wherever the webhook actually receives traffic (Render), not required
+# locally unless testing webhooks with the Stripe CLI.
+STRIPE_WEBHOOK_SECRET = config("STRIPE_WEBHOOK_SECRET", default="")
 
 # --- Slack OAuth ---
 SLACK_CLIENT_ID = config("SLACK_CLIENT_ID", default="")

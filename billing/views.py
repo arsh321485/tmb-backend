@@ -1,12 +1,26 @@
 import json
+import logging
 
 import stripe
 from django.conf import settings
-from django.http import JsonResponse
+from django.http import HttpResponse, HttpResponseRedirect, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
-from .plans import PLANS
+from .plans import PLANS, PLANS_REQUIRING_MODULE_PICK
+
+logger = logging.getLogger(__name__)
+
+
+def _price_data(plan: dict) -> dict:
+    price_data = {
+        "currency": plan["currency"],
+        "unit_amount": plan["amount"],
+        "product_data": {"name": plan["name"]},
+    }
+    if plan["mode"] == "subscription":
+        price_data["recurring"] = {"interval": plan["interval"]}
+    return price_data
 
 
 @csrf_exempt
@@ -26,14 +40,6 @@ def create_checkout_session(request):
     if not stripe.api_key:
         return JsonResponse({"error": "payments are not configured yet"}, status=503)
 
-    price_data = {
-        "currency": plan["currency"],
-        "unit_amount": plan["amount"],
-        "product_data": {"name": plan["name"]},
-    }
-    if plan["mode"] == "subscription":
-        price_data["recurring"] = {"interval": plan["interval"]}
-
     frontend_base = settings.FRONTEND_URL.rstrip("/")
     # The frontend sends its own origin here (works for both localhost and
     # the live site, no backend-side env var needed) -- fall back to the
@@ -43,7 +49,7 @@ def create_checkout_session(request):
     try:
         session = stripe.checkout.Session.create(
             mode=plan["mode"],
-            line_items=[{"price_data": price_data, "quantity": 1}],
+            line_items=[{"price_data": _price_data(plan), "quantity": 1}],
             success_url=success_url,
             cancel_url=cancel_url,
         )
@@ -51,6 +57,64 @@ def create_checkout_session(request):
         return JsonResponse({"error": str(exc)}, status=502)
 
     return JsonResponse({"url": session.url})
+
+
+@require_GET
+def slack_checkout_redirect(request):
+    """
+    What a paywall card's "Continue to payment" button (cards/paywall_v2.py)
+    actually links to -- a Slack `url` button can only point at a fixed
+    URL, it can't call an API and follow a dynamic redirect per click, so
+    this endpoint does that: verify the signed team_id/plan/module,
+    build the Stripe Checkout session server-side (with that trio in
+    `metadata` so billing/webhooks.py can read it back), and 302 the
+    browser straight to Stripe.
+    """
+    from cards.signed_links import verify_checkout_params
+
+    params = verify_checkout_params(request.GET)
+    if not params:
+        return HttpResponse("This link has expired or is invalid. Go back to Slack and try again.", status=400)
+
+    team_id = params.get("team_id", "")
+    plan_key = params.get("plan", "")
+    module = params.get("module", "")
+    plan = PLANS.get(plan_key)
+    if not team_id or not plan:
+        return HttpResponse("Unknown plan.", status=400)
+
+    if plan_key in PLANS_REQUIRING_MODULE_PICK and module not in ("bc", "cyber", "ot_ics", "privacy"):
+        return HttpResponse("Pick a module in Slack first, then click Continue to payment again.", status=400)
+
+    if plan_key == "ot_addon":
+        from workspaces.models import Workspace
+
+        workspace = Workspace.objects(team_id=team_id).first()
+        if not workspace or workspace.plan_key != "program" or not workspace.paid:
+            return HttpResponse("The OT and ICS add-on needs an existing paid Program subscription first.", status=400)
+
+    stripe.api_key = settings.STRIPE_SECRET_KEY
+    if not stripe.api_key:
+        return HttpResponse("Payments are not configured yet.", status=503)
+
+    frontend_base = settings.FRONTEND_URL.rstrip("/")
+    metadata = {"team_id": team_id, "plan": plan_key}
+    if module:
+        metadata["module"] = module
+
+    try:
+        session = stripe.checkout.Session.create(
+            mode=plan["mode"],
+            line_items=[{"price_data": _price_data(plan), "quantity": 1}],
+            success_url=f"{frontend_base}/billing/success?session_id={{CHECKOUT_SESSION_ID}}",
+            cancel_url=f"{frontend_base}/home/pricing",
+            metadata=metadata,
+        )
+    except stripe.error.StripeError as exc:
+        logger.exception("Stripe session create failed for team %s plan %s", team_id, plan_key)
+        return HttpResponse(f"Couldn't start checkout: {exc}", status=502)
+
+    return HttpResponseRedirect(session.url)
 
 
 def publishable_key(request):
