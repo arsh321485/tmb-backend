@@ -24,7 +24,7 @@ from .card_image_common import (
 # Bump this whenever render_grc_department_card_image's drawing
 # changes -- see get_grc_department_card_image_url's cache-key
 # comment below.
-_TEMPLATE_VERSION = "v7"
+_TEMPLATE_VERSION = "v8"
 
 _ICON_BG = (223, 236, 252)
 _ICON_FG = (40, 80, 150)
@@ -67,8 +67,8 @@ def render_grc_department_card_image() -> bytes:
     options = [
         ("building", "Option A · GRC Department", "Thorough, done by your own team", "~4 weeks turnaround",
          "Visit grcdepartment.com and take their guided BIA/BCP course (about 4 weeks) to get a real document, then come back and upload it here."),
-        ("bolt", "Option B · Generate for me", "Fast, researched automatically", "Ready in minutes",
-         "We research your organization and draft a starting BIA/BCP for you to confirm."),
+        ("bolt", "Option B · Answer a few questions", "Fast, straight from your own answers", "About 10-15 minutes",
+         "A short, guided Q&A about your department and its activities -- gives you real recovery times, no guessing."),
     ]
 
     measure_img = Image.new("RGB", (10, 10))

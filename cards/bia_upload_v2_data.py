@@ -113,14 +113,18 @@ def build_bia_question_card() -> dict:
 
 
 def build_grc_department_card() -> dict:
-    """The "No" answer -- flowchart routes this to the GRC Department to
-    prepare the document first, rather than to the upload instructions.
-    Also offers a second, faster option (sir's call): generate a draft
-    ourselves instead of GRC's ~4 week turnaround, for a client who
-    doesn't want to wait or pay extra for that. Rendered as a real
-    image (sir's design) -- same template-code approach as the other
-    cards. Entirely static content, so this is one cached image reused
-    for everyone. The two action buttons stay real Slack buttons
+    """The "No" answer -- flowchart used to route this to the GRC
+    Department (~4 week course) or an AI-generated draft (6-step
+    research pipeline, unreliable). Replaced (sir's call) with a guided
+    Q&A -- cards/bia_questionnaire_v2.py -- that produces real BIA data
+    straight from the department's own answers, faster than the course
+    and more trustworthy than the AI guess. GRC Department stays as a
+    kept alternative for anyone who still wants the formal course; the
+    old AI-draft path (v2_bia_generate_draft/DraftBiaRequest) is left
+    in place too, just no longer the default button here. Rendered as
+    a real image (sir's design) -- same template-code approach as the
+    other cards. Entirely static content, so this is one cached image
+    reused for everyone. The two action buttons stay real Slack buttons
     underneath it."""
     from django.conf import settings
 
@@ -137,12 +141,12 @@ def build_grc_department_card() -> dict:
                         "type": "button",
                         "text": {"type": "plain_text", "text": ":white_check_mark: I have it now", "emoji": True},
                         "action_id": "v2_bia_have_doc_yes",
-                        "style": "primary",
                     },
                     {
                         "type": "button",
-                        "text": {"type": "plain_text", "text": ":sparkles: Generate a draft for us instead", "emoji": True},
-                        "action_id": "v2_bia_generate_draft",
+                        "text": {"type": "plain_text", "text": ":clipboard: Answer a few questions instead", "emoji": True},
+                        "action_id": "v2_bcp_start",
+                        "style": "primary",
                     },
                 ],
             },
