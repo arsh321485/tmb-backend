@@ -930,10 +930,14 @@ def handle_block_action_v2(payload: dict) -> None:
         q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
         _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_activities_card(q), "bia_upload"))
         return
+
+    if action_id == "v2_bcp_context_open":
         from . import bia_questionnaire_v2
 
+        trigger_id = payload.get("trigger_id", "")
         q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
-        _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_activities_card(q), "bia_upload"))
+        if trigger_id and bot_token:
+            bia_questionnaire_v2.open_context_modal(trigger_id, q, bot_token, top_channel_id, top_message_ts)
         return
 
     if action_id == "v2_bcp_activities_open":
@@ -945,7 +949,7 @@ def handle_block_action_v2(payload: dict) -> None:
             bia_questionnaire_v2.open_activities_modal(trigger_id, q, bot_token, top_channel_id, top_message_ts)
         return
 
-    if action_id == "v2_bcp_assess_open":
+    if action_id in ("v2_bcp_impact_open", "v2_bcp_recovery_open", "v2_bcp_resources_open"):
         from . import bia_questionnaire_v2
 
         trigger_id = payload.get("trigger_id", "")
@@ -955,7 +959,12 @@ def handle_block_action_v2(payload: dict) -> None:
         except ValueError:
             idx = 0
         if trigger_id and bot_token:
-            bia_questionnaire_v2.open_assess_modal(trigger_id, q, idx, bot_token, top_channel_id, top_message_ts)
+            opener = {
+                "v2_bcp_impact_open": bia_questionnaire_v2.open_impact_modal,
+                "v2_bcp_recovery_open": bia_questionnaire_v2.open_recovery_modal,
+                "v2_bcp_resources_open": bia_questionnaire_v2.open_resources_modal,
+            }[action_id]
+            opener(trigger_id, q, idx, bot_token, top_channel_id, top_message_ts)
         return
 
     if action_id == "v2_bcp_review_open":
@@ -965,33 +974,13 @@ def handle_block_action_v2(payload: dict) -> None:
         _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_review_card(q), "bia_upload"))
         return
 
-    if action_id == "v2_bcp_submit":
+    if action_id == "v2_bcp_review_attest_open":
         from . import bia_questionnaire_v2
-        from .slack_client import SlackApiError, _call
-        from workspaces.models import get_first_admin
 
+        trigger_id = payload.get("trigger_id", "")
         q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
-        q.step = "champion_approval"
-        q.save()
-        champion_id = get_first_admin(slack_team_id)
-        if champion_id == current_user_id:
-            champion_id = None
-        q.champion_user_id = champion_id or ""
-        q.save()
-        if champion_id and bot_token:
-            try:
-                opened = _call("conversations.open", bot_token, users=champion_id)
-                dm_channel_id = opened["channel"]["id"]
-                _call("chat.postMessage", bot_token, channel=dm_channel_id, **bia_questionnaire_v2.build_champion_approval_card(q))
-            except SlackApiError:
-                logger.exception("Couldn't send the BIA champion approval DM for team %s", slack_team_id)
-            _replace_message(
-                response_url,
-                with_nav_bar_v2({"blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": ":white_check_mark: Submitted -- your BCM Champion has been notified."}}]}, "bia_upload"),
-            )
-        else:
-            # No other admin to route to -- skip straight to countersign (sir's call: don't block on a step with nobody to do it).
-            _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_countersign_card(q), "bia_upload"))
+        if trigger_id and bot_token:
+            bia_questionnaire_v2.open_review_attest_modal(trigger_id, q, bot_token, top_channel_id, top_message_ts)
         return
 
     if action_id == "v2_bcp_champion_approve":

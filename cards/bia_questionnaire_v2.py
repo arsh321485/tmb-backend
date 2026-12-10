@@ -1,22 +1,38 @@
 """
 Guided BIA Q&A -- replaces the GRC Department course and the AI-draft
-generator as the primary "no BCP" path (sir's call: the course takes
+generator as the only "no BCP" path (sir's call: the course takes
 ~4 weeks and the 6-step AI pipeline isn't reliable; a real person
 answering real questions, right here in Slack, is faster and
-trustworthy). Ported from the standalone bia-capture reference
-project's engine.js/questionnaire.js (step flow, MTPD/tier derivation)
--- adapted to Slack Block Kit modals/messages instead of its generic
-step model, and simplified to one "severe" time per impact category
-instead of major+severe, to keep each modal's field count sane.
+trustworthy). Faithfully ported from the standalone bia-capture
+reference project's engine.js/questionnaire.js/slack.js -- same step
+sequence (Context -> Activities -> per-activity Impact -> Recovery ->
+Resources -> Review&attest -> Champion approval -> Coordinator
+countersign), same scales, categories, MTPD/tier derivation and early
+policy checks.
 
-Flow: Start DM card -> Context modal -> Activities modal (up to 8,
-"Name | description" lines) -> one Assess modal per activity (impact
-categories, RTO/RPO, workaround, resources) -> Review card -> Champion
-approval card (sent to the first admin who isn't the submitter) ->
-Coordinator countersign card -> writes plan.resilience_map (same shape
-plans/resilience_map.py produces) with generation_source=
-"bia_questionnaire", so Threat Profile review/Approve keep working
-unmodified downstream.
+Adapted (not simplified) because of real platform/app constraints:
+- No admin "dispatch" step with department/recipient/due-date picking:
+  this app has one respondent per workspace, not the reference's
+  multi-department tenant model, so the existing "Not yet, help me
+  build one" entry point (v2_bia_have_doc_no) starts the questionnaire
+  directly instead of a Coordinator sending it to someone else.
+- Slack modal submissions in this codebase are acknowledged generically
+  before processing (cards/views.py's slack_interactivity always
+  responds {"ok": true} immediately, then handles the view in a
+  background thread) -- so unlike the reference's web server, this app
+  cannot use Slack's `response_action: errors`/`update` to show inline
+  validation or auto-chain modals. Each step is its own modal reached
+  from a button on the Activities/channel card instead, same pattern
+  the rest of this codebase already uses for multi-step flows.
+- No tenant-level `policyCaps`/industry packs/tenant-calibrated impact
+  criteria (single-tenant-per-workspace app) -- the "early policy
+  checks" findings that depend on those are left out; the two that
+  don't (single point of knowledge, no workaround for Tier 1-2) are
+  kept.
+
+Writes plan.resilience_map (same shape plans/resilience_map.py
+produces) with generation_source="bia_questionnaire", so Threat
+Profile review/Approve keep working unmodified downstream.
 """
 
 import datetime
@@ -31,11 +47,14 @@ SLACK_API_BASE = "https://slack.com/api"
 
 CALLBACK_ID_CONTEXT = "v2_bcp_context_modal"
 CALLBACK_ID_ACTIVITIES = "v2_bcp_activities_modal"
-CALLBACK_ID_ASSESS = "v2_bcp_assess_modal"
+CALLBACK_ID_IMPACT = "v2_bcp_impact_modal"
+CALLBACK_ID_RECOVERY = "v2_bcp_recovery_modal"
+CALLBACK_ID_RESOURCES = "v2_bcp_resources_modal"
+CALLBACK_ID_REVIEW = "v2_bcp_review_modal"
 
 MAX_ACTIVITIES = 8
 
-# Times in minutes, 'never' = doesn't reach that level within 30 days -- same scale as the reference engine.js.
+# Times in minutes, 'never' = doesn't reach that level within 30 days -- exact scale from questionnaire.js's TIME_POINTS.
 TIME_POINTS = [
     ("1h", "Within 1 hour", 60),
     ("4h", "Within 4 hours", 240),
@@ -58,21 +77,29 @@ RPO_POINTS = [
     ("1w", "Up to 1 week", 10080),
     ("na", "Not applicable (no data created)", None),
 ]
+MBCO_PERCENTS = [10, 25, 50, 75, 100]
 
-# 7 core impact categories, ISO 22301 8.2.2 a -- industry packs/tenant
-# calibration from the reference project are not ported in this first
-# pass (this app is single-tenant per workspace, not multi-tenant).
+# 7 core impact categories, ISO 22301 8.2.2 a -- exact id/label/ask/major/severe
+# wording from questionnaire.js's CORE_CATEGORIES (industry packs/tenant
+# calibration not ported -- see module docstring).
 CORE_CATEGORIES = [
-    ("financial", "Financial", "Lost revenue, extra cost, penalties, cash flow"),
-    ("operational", "Operational / service delivery", "Ability to deliver products or services"),
-    ("customer", "Customers and stakeholders", "Customers, members, partners"),
-    ("legal_regulatory", "Legal, regulatory and contractual", "Licence conditions, SLAs, contracts"),
-    ("reputational", "Reputation", "Media, social media, investor confidence"),
-    ("health_safety", "Health and safety", "Staff, customers, the public"),
-    ("environmental", "Environmental", "Pollution, release, damage to environment"),
+    ("financial", "Financial", "Lost revenue, extra cost, penalties, cash flow",
+     "Material loss that hits the annual budget", "Loss that threatens the organisation's financial viability"),
+    ("operational", "Operational / service delivery", "Ability to deliver products or services, backlogs",
+     "Key service unavailable to many users or customers", "Core products or services cannot be delivered at all"),
+    ("customer", "Customers and stakeholders", "Customers, members, partners",
+     "Widespread complaints, key customers affected", "Loss of major customers or harm to vulnerable people"),
+    ("legal_regulatory", "Legal, regulatory and contractual", "Licence conditions, reporting deadlines, SLAs, contracts",
+     "Reportable breach, SLA penalties, regulator enquiry", "Enforcement action, licence at risk, major litigation"),
+    ("reputational", "Reputation", "Media, social media, investor and public confidence",
+     "National media coverage, sustained negative attention", "Long-term loss of public or investor trust"),
+    ("health_safety", "Health and safety", "People: staff, customers, public",
+     "Serious injury or risk to health", "Loss of life or multiple serious injuries"),
+    ("environmental", "Environmental", "Pollution, release, damage to environment",
+     "Reportable environmental incident", "Lasting environmental damage"),
 ]
 
-# Tier from MTPD minutes, ISO 22301 8.2.2 f -- same bands as the reference engine.js's DEFAULT_TIERS.
+# Tier from MTPD minutes, ISO 22301 8.2.2 f -- same bands as questionnaire.js's DEFAULT_TIERS.
 DEFAULT_TIERS = [(1, 240), (2, 1440), (3, 4320), (4, 20160), (5, None)]
 
 
@@ -92,26 +119,57 @@ def _tier_for(mtpd_minutes) -> int:
     return 5
 
 
-def _derive_activity(activity: dict) -> dict:
-    """Computes mtpd_minutes (earliest category reaching Severe),
-    rto_minutes, rpo_minutes and tier for one activity -- same method
-    as the reference engine.js's _deriveMtpd + tier lookup."""
-    impact = activity.get("impact") or {}
+def _derive_impact(impact: dict) -> dict:
+    """MTPD = the earliest point at which any impact category becomes
+    unacceptable (SEVERE) -- engine.js's _deriveImpact. Picks the
+    category(ies) that drive it, same as the reference."""
     mtpd_minutes = None
-    for cat_id, _label, _ask in CORE_CATEGORIES:
-        m = impact.get(cat_id)
-        if m is not None and (mtpd_minutes is None or m < mtpd_minutes):
-            mtpd_minutes = m
+    drivers = []
+    for cat_id, label, _ask, _major, _severe in CORE_CATEGORIES:
+        sev = (impact.get(cat_id) or {}).get("severe")
+        if sev is None:
+            continue
+        if mtpd_minutes is None or sev < mtpd_minutes:
+            mtpd_minutes = sev
+            drivers = [label]
+        elif sev == mtpd_minutes:
+            drivers.append(label)
+    return {"mtpd_minutes": mtpd_minutes, "mtpd_driven_by": " and ".join(drivers) or None}
 
+
+def _derive_activity(activity: dict) -> dict:
+    """Recomputes mtpd/tier from this activity's own answers -- same
+    method as engine.js's buildOutput (mtpd_confirm override wins if set)."""
+    impact = activity.get("impact") or {}
+    derived = _derive_impact(impact)
     recovery = activity.get("recovery") or {}
-    rto_minutes = recovery.get("rto_minutes")
-    rpo_minutes = recovery.get("rpo_minutes")
-    tier = _tier_for(mtpd_minutes)
+    if recovery.get("mtpd_confirm") == "override" and recovery.get("mtpd_override_minutes") is not None:
+        mtpd_minutes = recovery["mtpd_override_minutes"]
+    else:
+        mtpd_minutes = derived["mtpd_minutes"]
 
     activity["mtpd_minutes"] = mtpd_minutes
-    activity["rto_minutes"] = rto_minutes
-    activity["tier"] = tier
+    activity["mtpd_driven_by"] = derived["mtpd_driven_by"]
+    activity["tier"] = _tier_for(mtpd_minutes)
     return activity
+
+
+def _findings_for(activity: dict) -> list:
+    """Early policy checks -- single point of knowledge and no-workaround
+    for Tier 1-2, same two checks from engine.js's buildOutput that don't
+    depend on a tenant policy document this app doesn't model."""
+    out = []
+    name = activity.get("name", "")
+    resources = activity.get("resources") or {}
+    recovery = activity.get("recovery") or {}
+    for line in (resources.get("key_roles") or "").splitlines():
+        parts = [p.strip() for p in line.split("|")]
+        if len(parts) >= 2 and parts[1] == "1":
+            out.append(f'{name}: only one person can perform "{parts[0]}".')
+    tier = activity.get("tier")
+    if tier is not None and tier <= 2 and not (recovery.get("workaround") or "").strip():
+        out.append(f"{name} is Tier {tier} with no manual workaround recorded.")
+    return out
 
 
 def _get_or_create(team_id: str, started_by_user_id: str = ""):
@@ -122,6 +180,10 @@ def _get_or_create(team_id: str, started_by_user_id: str = ""):
         q = BiaQuestionnaire(team_id=team_id, started_by_user_id=started_by_user_id)
         q.save()
     return q
+
+
+def _activity_complete(a: dict) -> bool:
+    return "impact" in a and "recovery" in a and "resources" in a
 
 
 # ---------- DM cards (block_actions) ----------
@@ -136,9 +198,9 @@ def build_start_card() -> dict:
                 "text": {
                     "type": "mrkdwn",
                     "text": (
-                        "A few short steps instead of a multi-week course or an AI guess: tell us about your "
-                        "department, list what it does, and we'll work out recovery times from your own answers. "
-                        "Takes about 10-15 minutes, and you can save and come back any time."
+                        "Tell us about your department and what it does. We'll work out recovery times (MTPD/RTO/RPO) "
+                        "from your own answers, ISO 22301 aligned. Answers save after every step; you can save and "
+                        "come back any time."
                     ),
                 },
             },
@@ -155,32 +217,36 @@ def build_start_card() -> dict:
 def build_activities_card(q) -> dict:
     lines = []
     for i, a in enumerate(q.activities):
-        done = "impact" in a and "recovery" in a and "resources" in a
-        mark = ":white_check_mark:" if done else ":hourglass_flowing_sand:"
-        lines.append(f"{mark} *{i + 1}. {a.get('name', '')}* -- {a.get('description', '')}")
+        mark = ":white_check_mark:" if _activity_complete(a) else ":hourglass_flowing_sand:"
+        lines.append(f"{mark} *{i + 1}. {a.get('name', '')}* -- {a.get('description', '')}".rstrip(" -"))
 
     blocks = [
         {"type": "header", "text": {"type": "plain_text", "text": ":clipboard: Activities", "emoji": True}},
     ]
+    if not q.context:
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "First, tell us about your department."}})
+        blocks.append({"type": "actions", "elements": [{"type": "button", "text": {"type": "plain_text", "text": "Department context", "emoji": True}, "action_id": "v2_bcp_context_open", "style": "primary"}]})
+        return {"blocks": blocks}
+
     if lines:
         blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "\n".join(lines)}})
     else:
-        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "No activities added yet."}})
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "No activities added yet. List the activities your department performs that deliver its products or services (up to 8)."}})
 
     elements = []
-    if len(q.activities) < MAX_ACTIVITIES:
+    if len(q.activities) < MAX_ACTIVITIES or not q.activities:
         elements.append({"type": "button", "text": {"type": "plain_text", "text": "+ Add / edit activities", "emoji": True}, "action_id": "v2_bcp_activities_open"})
-    not_assessed = [i for i, a in enumerate(q.activities) if not ("impact" in a and "recovery" in a and "resources" in a)]
+    not_assessed = [i for i, a in enumerate(q.activities) if not _activity_complete(a)]
     if not_assessed:
-        elements.append(
-            {
-                "type": "button",
-                "text": {"type": "plain_text", "text": f"Assess \"{q.activities[not_assessed[0]].get('name', '')[:40]}\"", "emoji": True},
-                "action_id": "v2_bcp_assess_open",
-                "value": str(not_assessed[0]),
-                "style": "primary",
-            }
-        )
+        idx = not_assessed[0]
+        a = q.activities[idx]
+        if "impact" not in a:
+            label, action = f"Assess impact: \"{a.get('name', '')[:30]}\"", "v2_bcp_impact_open"
+        elif "recovery" not in a:
+            label, action = f"Recovery: \"{a.get('name', '')[:30]}\"", "v2_bcp_recovery_open"
+        else:
+            label, action = f"Resources: \"{a.get('name', '')[:30]}\"", "v2_bcp_resources_open"
+        elements.append({"type": "button", "text": {"type": "plain_text", "text": label, "emoji": True}, "action_id": action, "value": str(idx), "style": "primary"})
     elif q.activities:
         elements.append({"type": "button", "text": {"type": "plain_text", "text": "→ Review and submit", "emoji": True}, "action_id": "v2_bcp_review_open", "style": "primary"})
     blocks.append({"type": "actions", "elements": elements})
@@ -192,8 +258,9 @@ def build_review_card(q) -> dict:
     for a in q.activities:
         _derive_activity(a)
         lines.append(
-            f"*{a.get('name', '')}* -- Tier {a.get('tier')}, MTPD {_time_label(a.get('mtpd_minutes'))}, "
-            f"RTO {_time_label(a.get('recovery', {}).get('rto_minutes'))}"
+            f"*{a.get('name', '')}*  MTPD {_time_label(a.get('mtpd_minutes'))} · "
+            f"RTO {_time_label(a.get('recovery', {}).get('rto_minutes'))} · "
+            f"RPO {_time_label(a.get('recovery', {}).get('rpo_minutes'))}"
         )
     blocks = [
         {"type": "header", "text": {"type": "plain_text", "text": ":mag: Review and submit", "emoji": True}},
@@ -201,13 +268,13 @@ def build_review_card(q) -> dict:
             "type": "section",
             "text": {
                 "type": "mrkdwn",
-                "text": "Check the summary below. After you submit, your BCM Champion reviews it and the Coordinator countersigns.\n\n" + "\n".join(lines),
+                "text": "Check the summary below. After you submit, your BCM Champion reviews it and the Coordinator countersigns.\n\n*Activities*\n" + "\n".join(lines),
             },
         },
         {
             "type": "actions",
             "elements": [
-                {"type": "button", "text": {"type": "plain_text", "text": ":white_check_mark: Submit", "emoji": True}, "action_id": "v2_bcp_submit", "style": "primary"},
+                {"type": "button", "text": {"type": "plain_text", "text": "Finish & attest", "emoji": True}, "action_id": "v2_bcp_review_attest_open", "style": "primary"},
             ],
         },
     ]
@@ -215,20 +282,28 @@ def build_review_card(q) -> dict:
 
 
 def build_champion_approval_card(q) -> dict:
-    lines = [f"*{a.get('name', '')}* -- Tier {a.get('tier')}" for a in q.activities]
-    return {
-        "blocks": [
-            {"type": "header", "text": {"type": "plain_text", "text": ":mag: BIA submitted for your review", "emoji": True}},
-            {"type": "section", "text": {"type": "mrkdwn", "text": "\n".join(lines) or "No activities."}},
-            {
-                "type": "actions",
-                "elements": [
-                    {"type": "button", "text": {"type": "plain_text", "text": ":white_check_mark: Approve", "emoji": True}, "action_id": "v2_bcp_champion_approve", "style": "primary"},
-                    {"type": "button", "text": {"type": "plain_text", "text": "Request changes", "emoji": True}, "action_id": "v2_bcp_champion_changes"},
-                ],
-            },
-        ]
-    }
+    lines = [
+        f"*{a.get('name', '')}*  MTPD {_time_label(a.get('mtpd_minutes'))} · RTO {_time_label(a.get('recovery', {}).get('rto_minutes'))} · Tier {a.get('tier')}"
+        for a in q.activities
+    ]
+    findings = [f for a in q.activities for f in _findings_for(a)]
+    blocks = [
+        {"type": "header", "text": {"type": "plain_text", "text": ":mag: BIA ready for approval", "emoji": True}},
+        {"type": "section", "fields": [{"type": "mrkdwn", "text": f"*Submitted by*\n<@{q.started_by_user_id}>"}]},
+        {"type": "section", "text": {"type": "mrkdwn", "text": "*Activities*\n" + ("\n".join(lines) or "No activities.")}},
+    ]
+    if findings:
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "*Early policy checks*\n" + "\n".join(f":warning: {f}" for f in findings)}})
+    blocks.append(
+        {
+            "type": "actions",
+            "elements": [
+                {"type": "button", "text": {"type": "plain_text", "text": ":white_check_mark: Approve", "emoji": True}, "action_id": "v2_bcp_champion_approve", "style": "primary"},
+                {"type": "button", "text": {"type": "plain_text", "text": "Request changes", "emoji": True}, "action_id": "v2_bcp_champion_changes"},
+            ],
+        }
+    )
+    return {"blocks": blocks}
 
 
 def build_countersign_card(q) -> dict:
@@ -246,7 +321,7 @@ def build_countersign_card(q) -> dict:
     }
 
 
-# ---------- modals ----------
+# ---------- modal plumbing ----------
 
 
 def _push_update(bot_token: str, channel_id: str, message_ts: str, card: dict) -> None:
@@ -261,6 +336,62 @@ def _push_update(bot_token: str, channel_id: str, message_ts: str, card: dict) -
         logger.exception("Couldn't push BIA questionnaire update to %s/%s", channel_id, message_ts)
 
 
+def _open_view(trigger_id: str, bot_token: str, view: dict) -> None:
+    requests.post(f"{SLACK_API_BASE}/views.open", headers={"Authorization": f"Bearer {bot_token}"}, json={"trigger_id": trigger_id, "view": view}, timeout=10)
+
+
+def _text_value(values: dict, block_id: str) -> str:
+    return (values.get(block_id, {}).get("value", {}).get("value") or "").strip()
+
+
+def _select_value(values: dict, block_id: str) -> str:
+    opt = values.get(block_id, {}).get("value", {}).get("selected_option")
+    return (opt or {}).get("value", "")
+
+
+def _checked(values: dict, block_id: str) -> bool:
+    return bool((values.get(block_id, {}).get("value", {}).get("selected_options") or []))
+
+
+def _minutes_for(point_id: str, points: list):
+    return next((t[2] for t in points if t[0] == point_id), None)
+
+
+def _select_block(block_id: str, label: str, options: list, initial_id, help_text: str = None, optional: bool = False) -> dict:
+    opts = [{"text": {"type": "plain_text", "text": lbl[:75]}, "value": pid} for pid, lbl, _m in options]
+    initial = next((o for o in opts if o["value"] == initial_id), None)
+    block = {
+        "type": "input",
+        "block_id": block_id,
+        "optional": optional,
+        "label": {"type": "plain_text", "text": label[:150]},
+        "element": {"type": "static_select", "action_id": "value", "options": opts},
+    }
+    if initial:
+        block["element"]["initial_option"] = initial
+    if help_text:
+        block["hint"] = {"type": "plain_text", "text": help_text[:255]}
+    return block
+
+
+def _text_block(block_id: str, label: str, initial: str = "", multiline: bool = False, optional: bool = False, help_text: str = None) -> dict:
+    block = {
+        "type": "input",
+        "block_id": block_id,
+        "optional": optional,
+        "label": {"type": "plain_text", "text": label[:150]},
+        "element": {"type": "plain_text_input", "action_id": "value", "multiline": multiline},
+    }
+    if initial:
+        block["element"]["initial_value"] = str(initial)
+    if help_text:
+        block["hint"] = {"type": "plain_text", "text": help_text[:255]}
+    return block
+
+
+# ---------- step 1: context ----------
+
+
 def open_context_modal(trigger_id: str, q, bot_token: str, channel_id: str = "", message_ts: str = "") -> None:
     ctx = q.context or {}
     view = {
@@ -271,18 +402,16 @@ def open_context_modal(trigger_id: str, q, bot_token: str, channel_id: str = "",
         "submit": {"type": "plain_text", "text": "Next"},
         "close": {"type": "plain_text", "text": "Cancel"},
         "blocks": [
-            {"type": "input", "block_id": "dept_purpose", "label": {"type": "plain_text", "text": "What does your department do?"}, "element": {"type": "plain_text_input", "action_id": "value", "multiline": True, "initial_value": ctx.get("dept_purpose", "")}},
-            {"type": "input", "block_id": "dept_head", "label": {"type": "plain_text", "text": "Department head (name and role)"}, "element": {"type": "plain_text_input", "action_id": "value", "initial_value": ctx.get("dept_head", "")}},
-            {"type": "input", "block_id": "headcount", "label": {"type": "plain_text", "text": "Number of staff"}, "element": {"type": "plain_text_input", "action_id": "value", "initial_value": str(ctx.get("headcount", "") or "")}},
-            {"type": "input", "block_id": "sites", "label": {"type": "plain_text", "text": "Locations (one per line)"}, "element": {"type": "plain_text_input", "action_id": "value", "multiline": True, "initial_value": ctx.get("sites", "")}},
-            {"type": "input", "block_id": "peak_periods", "optional": True, "label": {"type": "plain_text", "text": "Busy periods when a disruption would hurt more"}, "element": {"type": "plain_text_input", "action_id": "value", "multiline": True, "initial_value": ctx.get("peak_periods", "")}},
+            _text_block("dept_purpose", "What does your department do?", ctx.get("dept_purpose", ""), multiline=True,
+                        help_text="One or two sentences on the products or services it provides."),
+            _text_block("dept_head", "Department head (name and role)", ctx.get("dept_head", "")),
+            _text_block("headcount", "Number of staff", str(ctx.get("headcount", "") or "")),
+            _text_block("sites", "Locations where the department works (one per line)", ctx.get("sites", ""), multiline=True),
+            _text_block("peak_periods", "Busy periods when a disruption would hurt more", ctx.get("peak_periods", ""), multiline=True, optional=True,
+                        help_text="For example month-end close, open enrolment, holiday season."),
         ],
     }
-    requests.post(f"{SLACK_API_BASE}/views.open", headers={"Authorization": f"Bearer {bot_token}"}, json={"trigger_id": trigger_id, "view": view}, timeout=10)
-
-
-def _text_value(values: dict, block_id: str) -> str:
-    return (values.get(block_id, {}).get("value", {}).get("value") or "").strip()
+    _open_view(trigger_id, bot_token, view)
 
 
 def handle_context_submission(payload: dict, bot_token: str) -> None:
@@ -297,36 +426,25 @@ def handle_context_submission(payload: dict, bot_token: str) -> None:
     q = _get_or_create(team_id)
     values = view.get("state", {}).get("values", {})
     q.context = {
-        "dept_purpose": _text_value(values, "dept_purpose"),
-        "dept_head": _text_value(values, "dept_head"),
+        "dept_purpose": _text_value(values, "dept_purpose")[:1000],
+        "dept_head": _text_value(values, "dept_head")[:150],
         "headcount": _text_value(values, "headcount"),
-        "sites": _text_value(values, "sites"),
-        "peak_periods": _text_value(values, "peak_periods"),
+        "sites": _text_value(values, "sites")[:1000],
+        "peak_periods": _text_value(values, "peak_periods")[:500],
     }
     q.step = "activities"
     q.save()
     _push_update(bot_token, meta.get("channel_id", ""), meta.get("message_ts", ""), build_activities_card(q))
 
 
-# Common department activities, offered as a checklist so people don't have
-# to guess what counts as an "activity" -- the checkbox label IS the name;
-# anything not listed goes in the free-text "Other" box below.
-COMMON_ACTIVITIES = [
-    "Payroll processing", "Customer support / ticketing", "Order fulfillment / shipping",
-    "Invoice & billing", "Email & communications", "Website / checkout",
-    "Data backup & storage", "HR onboarding", "IT helpdesk",
-    "Accounting / finance ops", "Procurement / vendor management", "Sales / CRM",
-][:10]  # Slack's checkboxes element caps at 10 options per block
+# ---------- step 2: activities (free text, "Name | description" per line -- exact reference format) ----------
 
 
 def open_activities_modal(trigger_id: str, q, bot_token: str, channel_id: str = "", message_ts: str = "") -> None:
-    existing_names = {a.get("name", "") for a in q.activities}
-    other_lines = "\n".join(a.get("name", "") for a in q.activities if a.get("name", "") not in COMMON_ACTIVITIES)
-    checkbox_options = [{"text": {"type": "plain_text", "text": name}, "value": name} for name in COMMON_ACTIVITIES]
-    initial_options = [opt for opt in checkbox_options if opt["value"] in existing_names]
-    checkboxes_element = {"type": "checkboxes", "action_id": "value", "options": checkbox_options}
-    if initial_options:
-        checkboxes_element["initial_options"] = initial_options
+    initial = "\n".join(
+        f"{a.get('name', '')} | {a.get('description', '')}" if a.get("description") else a.get("name", "")
+        for a in q.activities
+    )
     view = {
         "type": "modal",
         "callback_id": CALLBACK_ID_ACTIVITIES,
@@ -336,22 +454,22 @@ def open_activities_modal(trigger_id: str, q, bot_token: str, channel_id: str = 
         "close": {"type": "plain_text", "text": "Cancel"},
         "blocks": [
             {
-                "type": "input",
-                "block_id": "common_activities",
-                "optional": True,
-                "label": {"type": "plain_text", "text": f"Pick the ones your department does (up to {MAX_ACTIVITIES})"},
-                "element": checkboxes_element,
+                "type": "section",
+                "text": {
+                    "type": "mrkdwn",
+                    "text": f"List the activities your department performs that deliver its products or services. Up to {MAX_ACTIVITIES}.",
+                },
             },
-            {
-                "type": "input",
-                "block_id": "other_activities",
-                "optional": True,
-                "label": {"type": "plain_text", "text": "Other activities (one per line, optional)"},
-                "element": {"type": "plain_text_input", "action_id": "value", "multiline": True, "initial_value": other_lines},
-            },
+            _text_block(
+                "activities",
+                'Activities (one per line, "Name | short description")',
+                initial,
+                multiline=True,
+                help_text='For example: "Payroll | what it does and who relies on it". Each activity gets its own short assessment next.',
+            ),
         ],
     }
-    requests.post(f"{SLACK_API_BASE}/views.open", headers={"Authorization": f"Bearer {bot_token}"}, json={"trigger_id": trigger_id, "view": view}, timeout=10)
+    _open_view(trigger_id, bot_token, view)
 
 
 def handle_activities_submission(payload: dict, bot_token: str) -> None:
@@ -365,146 +483,99 @@ def handle_activities_submission(payload: dict, bot_token: str) -> None:
         return
     q = _get_or_create(team_id)
     values = view.get("state", {}).get("values", {})
-    selected = values.get("common_activities", {}).get("value", {}).get("selected_options") or []
-    checked_names = [opt.get("value", "").strip()[:150] for opt in selected if opt.get("value", "").strip()]
-    raw_other = _text_value(values, "other_activities")
+    raw = _text_value(values, "activities")
 
     existing_by_name = {a.get("name", ""): a for a in q.activities}
+    new_names = []
     new_activities = []
-    for name in checked_names:
-        prior = existing_by_name.get(name, {})
-        new_activities.append({**prior, "name": name, "description": ""})
-        if len(new_activities) >= MAX_ACTIVITIES:
-            break
-    for line in raw_other.splitlines():
-        if len(new_activities) >= MAX_ACTIVITIES:
-            break
+    for line in raw.splitlines():
         line = line.strip()
-        if not line:
+        if not line or len(new_activities) >= MAX_ACTIVITIES:
             continue
         name, _, description = line.partition("|")
-        name = name.strip()[:150]
-        description = description.strip()[:500]
-        if not name or name in {a["name"] for a in new_activities}:
+        name = name.strip()[:120]
+        description = description.strip()[:400]
+        if not name or name.lower() in new_names:
             continue
+        new_names.append(name.lower())
         prior = existing_by_name.get(name, {})
-        new_activities.append({**prior, "name": name, "description": description})
+        entry = {"name": name, "description": description}
+        # Activity list changed for this name: keep its prior assessment if it's still the same name,
+        # same as engine.js dropping answers only when the activity's name itself changed.
+        for key in ("impact", "recovery", "resources", "mtpd_minutes", "mtpd_driven_by", "tier"):
+            if key in prior:
+                entry[key] = prior[key]
+        new_activities.append(entry)
+
     q.activities = new_activities
-    q.step = "assess" if new_activities else "activities"
+    q.step = "activities" if not new_activities else "activities"
     q.save()
     _push_update(bot_token, meta.get("channel_id", ""), meta.get("message_ts", ""), build_activities_card(q))
 
 
-def open_assess_modal(trigger_id: str, q, activity_index: int, bot_token: str, channel_id: str = "", message_ts: str = "") -> None:
+# ---------- step 3: impact (per activity, major + severe per category -- exact reference fields) ----------
+
+
+def open_impact_modal(trigger_id: str, q, activity_index: int, bot_token: str, channel_id: str = "", message_ts: str = "") -> None:
     if activity_index < 0 or activity_index >= len(q.activities):
         return
     activity = q.activities[activity_index]
     impact = activity.get("impact") or {}
-    recovery = activity.get("recovery") or {}
-    resources = activity.get("resources") or {}
 
     blocks = [
-        {"type": "section", "text": {"type": "mrkdwn", "text": f"*{activity.get('name', '')}* -- {activity.get('description', '')}"}},
-        {"type": "divider"},
-        {"type": "header", "text": {"type": "plain_text", "text": "If this stopped completely...", "emoji": True}},
+        {
+            "type": "section",
+            "text": {
+                "type": "mrkdwn",
+                "text": f'If "{activity.get("name", "")}" stopped completely, how quickly would each type of impact get worse? '
+                        'Pick "Not within 1 month" where it never gets that bad.',
+            },
+        },
     ]
-    for cat_id, label, ask in CORE_CATEGORIES:
-        current = impact.get(cat_id)
-        initial_id = next((t[0] for t in TIME_POINTS if t[2] == current), "never")
+    for cat_id, label, ask, major_meaning, severe_meaning in CORE_CATEGORIES:
+        current = impact.get(cat_id) or {}
+        blocks.append({"type": "divider"})
         blocks.append(
-            {
-                "type": "input",
-                "block_id": f"impact__{cat_id}",
-                "label": {"type": "plain_text", "text": f"{label}: when would it become unacceptable (SEVERE)?"[:150]},
-                "element": {
-                    "type": "static_select",
-                    "action_id": "value",
-                    "initial_option": next(({"text": {"type": "plain_text", "text": t[1]}, "value": t[0]} for t in TIME_POINTS if t[0] == initial_id), None),
-                    "options": [{"text": {"type": "plain_text", "text": t[1]}, "value": t[0]} for t in TIME_POINTS],
-                },
-            }
+            _select_block(
+                f"impact__{cat_id}__major",
+                f"{label}: when would impact become MAJOR?",
+                TIME_POINTS,
+                current.get("major_id"),
+                help_text=f"{ask}. Major means: {major_meaning}.",
+            )
         )
-
-    rto_initial = next((t[0] for t in RECOVERY_TIMES if t[2] == recovery.get("rto_minutes")), RECOVERY_TIMES[0][0])
-    rpo_initial = next((t[0] for t in RPO_POINTS if t[2] == recovery.get("rpo_minutes")), RPO_POINTS[0][0])
-    blocks += [
-        {"type": "divider"},
-        {"type": "header", "text": {"type": "plain_text", "text": "Recovery", "emoji": True}},
-        {
-            "type": "input",
-            "block_id": "rto",
-            "label": {"type": "plain_text", "text": "Recovery Time Objective (RTO)"},
-            "element": {
-                "type": "static_select",
-                "action_id": "value",
-                "initial_option": next(({"text": {"type": "plain_text", "text": t[1]}, "value": t[0]} for t in RECOVERY_TIMES if t[0] == rto_initial), None),
-                "options": [{"text": {"type": "plain_text", "text": t[1]}, "value": t[0]} for t in RECOVERY_TIMES],
-            },
-        },
-        {
-            "type": "input",
-            "block_id": "rpo",
-            "label": {"type": "plain_text", "text": "Recovery Point Objective (RPO)"},
-            "element": {
-                "type": "static_select",
-                "action_id": "value",
-                "initial_option": next(({"text": {"type": "plain_text", "text": t[1]}, "value": t[0]} for t in RPO_POINTS if t[0] == rpo_initial), None),
-                "options": [{"text": {"type": "plain_text", "text": t[1]}, "value": t[0]} for t in RPO_POINTS],
-            },
-        },
-        {
-            "type": "input",
-            "block_id": "workaround",
-            "optional": True,
-            "label": {"type": "plain_text", "text": "Manual workaround available today (if any)"},
-            "element": {"type": "plain_text_input", "action_id": "value", "multiline": True, "initial_value": recovery.get("workaround", "")},
-        },
-        {"type": "divider"},
-        {"type": "header", "text": {"type": "plain_text", "text": "Resources", "emoji": True}},
-        {
-            "type": "input",
-            "block_id": "min_staff",
-            "label": {"type": "plain_text", "text": "Minimum people needed at minimum service level"},
-            "element": {"type": "plain_text_input", "action_id": "value", "initial_value": str(resources.get("min_staff", "") or "")},
-        },
-        {
-            "type": "input",
-            "block_id": "key_roles",
-            "optional": True,
-            "label": {"type": "plain_text", "text": "Key roles/skills (one per line, \"Role | how many can do it\")"},
-            "element": {"type": "plain_text_input", "action_id": "value", "multiline": True, "initial_value": resources.get("key_roles", "")},
-        },
-        {
-            "type": "input",
-            "block_id": "applications",
-            "optional": True,
-            "label": {"type": "plain_text", "text": "Applications/systems this depends on (one per line)"},
-            "element": {"type": "plain_text_input", "action_id": "value", "multiline": True, "initial_value": resources.get("applications", "")},
-        },
-    ]
+        blocks.append(
+            _select_block(
+                f"impact__{cat_id}__severe",
+                f"{label}: when would impact become SEVERE (unacceptable)?",
+                TIME_POINTS,
+                current.get("severe_id"),
+                help_text=f"Severe means: {severe_meaning}.",
+            )
+        )
+    blocks.append(
+        _text_block(
+            "loss_per_day",
+            "Estimated financial loss per day of outage (optional)",
+            str(activity.get("loss_per_day", "") or ""),
+            optional=True,
+            help_text="A rough figure in your reporting currency is enough.",
+        )
+    )
 
     view = {
         "type": "modal",
-        "callback_id": CALLBACK_ID_ASSESS,
+        "callback_id": CALLBACK_ID_IMPACT,
         "private_metadata": json.dumps({"team_id": q.team_id, "activity_index": activity_index, "channel_id": channel_id, "message_ts": message_ts}),
-        "title": {"type": "plain_text", "text": activity.get("name", "Assess")[:24] or "Assess"},
-        "submit": {"type": "plain_text", "text": "Save"},
-        "close": {"type": "plain_text", "text": "Cancel"},
-        "blocks": blocks,
+        "title": {"type": "plain_text", "text": f"Impact: {activity.get('name', '')}"[:24] or "Impact"},
+        "submit": {"type": "plain_text", "text": "Save and continue"},
+        "close": {"type": "plain_text", "text": "Close (saved)"},
+        "blocks": blocks[:100],
     }
-    requests.post(f"{SLACK_API_BASE}/views.open", headers={"Authorization": f"Bearer {bot_token}"}, json={"trigger_id": trigger_id, "view": view}, timeout=10)
+    _open_view(trigger_id, bot_token, view)
 
 
-def _select_value(values: dict, block_id: str) -> str:
-    opt = values.get(block_id, {}).get("value", {}).get("selected_option")
-    return (opt or {}).get("value", "")
-
-
-def _minutes_for(point_id: str, points: list):
-    return next((t[2] for t in points if t[0] == point_id), None)
-
-
-def handle_assess_submission(payload: dict, bot_token: str) -> None:
+def handle_impact_submission(payload: dict, bot_token: str) -> None:
     view = payload.get("view", {})
     try:
         meta = json.loads(view.get("private_metadata") or "{}")
@@ -520,30 +591,311 @@ def handle_assess_submission(payload: dict, bot_token: str) -> None:
     values = view.get("state", {}).get("values", {})
 
     impact = {}
-    for cat_id, _label, _ask in CORE_CATEGORIES:
-        impact[cat_id] = _minutes_for(_select_value(values, f"impact__{cat_id}"), TIME_POINTS)
+    for cat_id, _label, _ask, _major, _severe in CORE_CATEGORIES:
+        major_id = _select_value(values, f"impact__{cat_id}__major") or "never"
+        severe_id = _select_value(values, f"impact__{cat_id}__severe") or "never"
+        major_m = _minutes_for(major_id, TIME_POINTS)
+        severe_m = _minutes_for(severe_id, TIME_POINTS)
+        # Severe cannot come before major (engine.js's _stepRules) -- clamp
+        # rather than block, since this app can't surface a Slack-native
+        # inline field error from a backgrounded view_submission (see
+        # module docstring).
+        if severe_m is not None and major_m is not None and severe_m < major_m:
+            severe_id, severe_m = major_id, major_m
+        impact[cat_id] = {"major": major_m, "major_id": major_id, "severe": severe_m, "severe_id": severe_id}
+
+    raw_loss = _text_value(values, "loss_per_day")
+    loss_per_day = None
+    if raw_loss:
+        try:
+            loss_per_day = float(raw_loss.replace(",", "").replace(" ", ""))
+        except ValueError:
+            loss_per_day = None
+
+    activities = q.activities
+    activities[idx] = {**activities[idx], "impact": impact, "loss_per_day": loss_per_day}
+    activities[idx] = _derive_activity(activities[idx])
+    q.activities = activities
+    q.save()
+    _push_update(bot_token, meta.get("channel_id", ""), meta.get("message_ts", ""), build_activities_card(q))
+
+
+# ---------- step 4: recovery (per activity -- MTPD confirm/override, RTO, MBCO, RPO, workaround) ----------
+
+
+def open_recovery_modal(trigger_id: str, q, activity_index: int, bot_token: str, channel_id: str = "", message_ts: str = "") -> None:
+    if activity_index < 0 or activity_index >= len(q.activities):
+        return
+    activity = q.activities[activity_index]
+    if "impact" not in activity:
+        return
+    derived = _derive_impact(activity.get("impact") or {})
+    mtpd_label = _time_label(derived["mtpd_minutes"])
+    recovery = activity.get("recovery") or {}
+
+    intro = f'From your answers, the Maximum Tolerable Period of Disruption (MTPD) for "{activity.get("name", "")}" is {mtpd_label}'
+    if derived["mtpd_driven_by"]:
+        intro += f", driven by {derived['mtpd_driven_by']}."
+    else:
+        intro += "."
+    intro += " Recovery must be planned inside that time."
+
+    blocks = [
+        {"type": "section", "text": {"type": "mrkdwn", "text": intro}},
+        _select_block(
+            "mtpd_confirm", "Is that MTPD right?",
+            [("yes", "Yes, that is right", None), ("override", "No, use the value below", None)],
+            recovery.get("mtpd_confirm", "yes"),
+        ),
+        _select_block("mtpd_override", "MTPD override (only if you said No)", [t for t in TIME_POINTS if t[0] != "never"],
+                      recovery.get("mtpd_override_id"), optional=True),
+        _text_block("mtpd_override_reason", "Reason for override", recovery.get("mtpd_override_reason", ""), multiline=True, optional=True),
+        _select_block(
+            "rto", "Recovery Time Objective (RTO): how quickly must it be running again, at least at minimum level?",
+            RECOVERY_TIMES, recovery.get("rto_id"), help_text="Must be shorter than the MTPD, leaving time to work through the incident.",
+        ),
+        _select_block(
+            "mbco_percent", "Minimum Business Continuity Objective (MBCO): minimum capacity needed at the RTO",
+            [(str(p), f"{p}% of normal", None) for p in MBCO_PERCENTS], str(recovery.get("mbco_percent", "")) if recovery.get("mbco_percent") else None,
+        ),
+        _text_block(
+            "mbco_description", "What does that minimum service look like?", recovery.get("mbco_description", ""), multiline=True,
+            help_text='For example "urgent payments only", "one production line", "phone support for priority customers".',
+        ),
+        _select_block("rpo", "Recovery Point Objective (RPO): how much recent data could you afford to lose?", RPO_POINTS, recovery.get("rpo_id")),
+        _text_block("workaround", "Manual workaround available today (if any), and how long it can be sustained", recovery.get("workaround", ""), multiline=True, optional=True),
+    ]
+
+    view = {
+        "type": "modal",
+        "callback_id": CALLBACK_ID_RECOVERY,
+        "private_metadata": json.dumps({"team_id": q.team_id, "activity_index": activity_index, "channel_id": channel_id, "message_ts": message_ts}),
+        "title": {"type": "plain_text", "text": f"Recovery: {activity.get('name', '')}"[:24] or "Recovery"},
+        "submit": {"type": "plain_text", "text": "Save and continue"},
+        "close": {"type": "plain_text", "text": "Close (saved)"},
+        "blocks": blocks[:100],
+    }
+    _open_view(trigger_id, bot_token, view)
+
+
+def handle_recovery_submission(payload: dict, bot_token: str) -> None:
+    view = payload.get("view", {})
+    try:
+        meta = json.loads(view.get("private_metadata") or "{}")
+    except json.JSONDecodeError:
+        return
+    team_id = meta.get("team_id", "")
+    idx = meta.get("activity_index")
+    if not team_id or idx is None:
+        return
+    q = _get_or_create(team_id)
+    if idx < 0 or idx >= len(q.activities):
+        return
+    values = view.get("state", {}).get("values", {})
+
+    mtpd_confirm = _select_value(values, "mtpd_confirm") or "yes"
+    mtpd_override_id = _select_value(values, "mtpd_override")
+    rto_id = _select_value(values, "rto")
+    rpo_id = _select_value(values, "rpo")
+    mbco_percent = _select_value(values, "mbco_percent")
+
+    mtpd_override_minutes = _minutes_for(mtpd_override_id, TIME_POINTS) if mtpd_confirm == "override" else None
+    rto_minutes = _minutes_for(rto_id, RECOVERY_TIMES)
+
+    # RTO must be shorter than the MTPD (engine.js's _stepRules) -- clamp
+    # to the shortest valid option rather than block (see module docstring).
+    effective_mtpd = mtpd_override_minutes if mtpd_confirm == "override" and mtpd_override_minutes is not None else _derive_impact(q.activities[idx].get("impact") or {})["mtpd_minutes"]
+    if effective_mtpd is not None and rto_minutes is not None and rto_minutes >= effective_mtpd:
+        shorter = [t for t in RECOVERY_TIMES if t[2] < effective_mtpd]
+        if shorter:
+            rto_id, rto_minutes = shorter[-1][0], shorter[-1][2]
 
     recovery = {
-        "rto_minutes": _minutes_for(_select_value(values, "rto"), RECOVERY_TIMES),
-        "rpo_minutes": _minutes_for(_select_value(values, "rpo"), RPO_POINTS),
-        "workaround": _text_value(values, "workaround"),
-    }
-    resources = {
-        "min_staff": _text_value(values, "min_staff"),
-        "key_roles": _text_value(values, "key_roles"),
-        "applications": _text_value(values, "applications"),
+        "mtpd_confirm": mtpd_confirm,
+        "mtpd_override_id": mtpd_override_id or None,
+        "mtpd_override_minutes": mtpd_override_minutes,
+        "mtpd_override_reason": _text_value(values, "mtpd_override_reason")[:500],
+        "rto_id": rto_id or None,
+        "rto_minutes": rto_minutes,
+        "mbco_percent": int(mbco_percent) if mbco_percent else None,
+        "mbco_description": _text_value(values, "mbco_description")[:500],
+        "rpo_id": rpo_id or None,
+        "rpo_minutes": _minutes_for(rpo_id, RPO_POINTS),
+        "workaround": _text_value(values, "workaround")[:800],
     }
 
     activities = q.activities
-    activities[idx] = {**activities[idx], "impact": impact, "recovery": recovery, "resources": resources}
+    activities[idx] = {**activities[idx], "recovery": recovery}
     activities[idx] = _derive_activity(activities[idx])
     q.activities = activities
+    q.save()
+    _push_update(bot_token, meta.get("channel_id", ""), meta.get("message_ts", ""), build_activities_card(q))
 
-    if all("impact" in a and "recovery" in a and "resources" in a for a in q.activities):
+
+# ---------- step 5: resources (per activity) ----------
+
+
+def open_resources_modal(trigger_id: str, q, activity_index: int, bot_token: str, channel_id: str = "", message_ts: str = "") -> None:
+    if activity_index < 0 or activity_index >= len(q.activities):
+        return
+    activity = q.activities[activity_index]
+    if "recovery" not in activity:
+        return
+    resources = activity.get("resources") or {}
+
+    blocks = [
+        {"type": "section", "text": {"type": "mrkdwn", "text": f'What does "{activity.get("name", "")}" need to run at the minimum level, and who does it depend on?'}},
+        _text_block("min_staff", "Minimum number of people needed at the minimum service level", str(resources.get("min_staff", "") or "")),
+        _text_block("key_roles", 'Key roles or skills (one per line, "Role | how many people can do it")', resources.get("key_roles", ""),
+                    multiline=True, optional=True, help_text='Flag single points of knowledge, for example "Treasury approver | 1".'),
+        _text_block("applications", 'Applications, systems and data (one per line, "System | what it is used for")', resources.get("applications", ""), multiline=True, optional=True),
+        _text_block("facilities", "Facilities and equipment (one per line)", resources.get("facilities", ""), multiline=True, optional=True,
+                    help_text="Buildings, labs, vehicles, specialist devices, OT."),
+        _text_block("vital_records", "Vital records or information (one per line)", resources.get("vital_records", ""), multiline=True, optional=True,
+                    help_text="Paper or electronic records that cannot be recreated."),
+        _text_block("suppliers", 'External suppliers and partners (one per line, "Supplier | service | agreed recovery time")', resources.get("suppliers", ""), multiline=True, optional=True),
+    ]
+
+    view = {
+        "type": "modal",
+        "callback_id": CALLBACK_ID_RESOURCES,
+        "private_metadata": json.dumps({"team_id": q.team_id, "activity_index": activity_index, "channel_id": channel_id, "message_ts": message_ts}),
+        "title": {"type": "plain_text", "text": f"Resources: {activity.get('name', '')}"[:24] or "Resources"},
+        "submit": {"type": "plain_text", "text": "Save"},
+        "close": {"type": "plain_text", "text": "Close (saved)"},
+        "blocks": blocks[:100],
+    }
+    _open_view(trigger_id, bot_token, view)
+
+
+def handle_resources_submission(payload: dict, bot_token: str) -> None:
+    view = payload.get("view", {})
+    try:
+        meta = json.loads(view.get("private_metadata") or "{}")
+    except json.JSONDecodeError:
+        return
+    team_id = meta.get("team_id", "")
+    idx = meta.get("activity_index")
+    if not team_id or idx is None:
+        return
+    q = _get_or_create(team_id)
+    if idx < 0 or idx >= len(q.activities):
+        return
+    values = view.get("state", {}).get("values", {})
+
+    resources = {
+        "min_staff": _text_value(values, "min_staff"),
+        "key_roles": _text_value(values, "key_roles")[:1000],
+        "applications": _text_value(values, "applications")[:1500],
+        "facilities": _text_value(values, "facilities")[:800],
+        "vital_records": _text_value(values, "vital_records")[:800],
+        "suppliers": _text_value(values, "suppliers")[:1500],
+    }
+
+    activities = q.activities
+    activities[idx] = {**activities[idx], "resources": resources}
+    activities[idx] = _derive_activity(activities[idx])
+    q.activities = activities
+    if all(_activity_complete(a) for a in q.activities):
         q.step = "review"
     q.save()
     card = build_review_card(q) if q.step == "review" else build_activities_card(q)
     _push_update(bot_token, meta.get("channel_id", ""), meta.get("message_ts", ""), card)
+
+
+# ---------- step 6: review & attest ----------
+
+
+def open_review_attest_modal(trigger_id: str, q, bot_token: str, channel_id: str = "", message_ts: str = "") -> None:
+    view = {
+        "type": "modal",
+        "callback_id": CALLBACK_ID_REVIEW,
+        "private_metadata": json.dumps({"team_id": q.team_id, "channel_id": channel_id, "message_ts": message_ts}),
+        "title": {"type": "plain_text", "text": "Review and submit"},
+        "submit": {"type": "plain_text", "text": "Submit BIA"},
+        "close": {"type": "plain_text", "text": "Cancel"},
+        "blocks": [
+            _text_block("assumptions", "Assumptions or anything else the BC team should know", q.assumptions or "", multiline=True, optional=True),
+            {
+                "type": "input",
+                "block_id": "attest",
+                "label": {"type": "plain_text", "text": "Confirmation"},
+                "hint": {"type": "plain_text", "text": "I confirm this is accurate to the best of my knowledge and was reviewed with my department head."},
+                "element": {
+                    "type": "checkboxes",
+                    "action_id": "value",
+                    "options": [
+                        {
+                            "text": {"type": "plain_text", "text": "I confirm this BIA is accurate"},
+                            "description": {"type": "plain_text", "text": "To the best of my knowledge, reviewed with my department head"},
+                            "value": "true",
+                        }
+                    ],
+                },
+            },
+        ],
+    }
+    _open_view(trigger_id, bot_token, view)
+
+
+def handle_review_submission(payload: dict, bot_token: str, user_id: str = "") -> None:
+    view = payload.get("view", {})
+    try:
+        meta = json.loads(view.get("private_metadata") or "{}")
+    except json.JSONDecodeError:
+        return
+    team_id = meta.get("team_id", "")
+    if not team_id:
+        return
+    q = _get_or_create(team_id)
+    values = view.get("state", {}).get("values", {})
+    if not _checked(values, "attest"):
+        # Can't surface a Slack-native inline error from a backgrounded
+        # view_submission (see module docstring) -- re-show the modal is
+        # not possible either, so just don't advance; the review card's
+        # button lets them retry.
+        return
+    q.assumptions = _text_value(values, "assumptions")[:1000]
+    q.attested_by_user_id = (payload.get("user") or {}).get("id") or user_id
+    q.attested_at = datetime.datetime.utcnow()
+    q.step = "champion_approval"
+    q.save()
+
+    from .slack_client import SlackApiError, _call
+    from workspaces.models import Workspace
+
+    channel_id = meta.get("channel_id", "")
+    message_ts = meta.get("message_ts", "")
+    ws = Workspace.objects(team_id=team_id).first()
+    bot_token_ws = ws.bot_token if ws else bot_token
+    if bot_token_ws:
+        champion = _champion_for(team_id, q.attested_by_user_id)
+        if champion:
+            q.champion_user_id = champion
+            q.save()
+            try:
+                dm = _call("conversations.open", bot_token_ws, users=champion)
+                dm_channel_id = dm.get("channel", {}).get("id")
+                if dm_channel_id:
+                    _call("chat.postMessage", bot_token_ws, channel=dm_channel_id, **build_champion_approval_card(q))
+            except SlackApiError:
+                logger.exception("Couldn't DM BIA champion approval card to %s", champion)
+            _push_update(bot_token_ws, channel_id, message_ts, {"blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": f":hourglass_flowing_sand: Submitted. Waiting on <@{champion}> to approve as BCM Champion."}}]})
+        else:
+            # No other admin to act as Champion -- skip straight to countersign, same fallback engine.js
+            # uses when `eligible` champions is empty (coordinator-as-approver covers both stages).
+            _push_update(bot_token_ws, channel_id, message_ts, build_countersign_card(q))
+
+
+def _champion_for(team_id: str, exclude_user_id: str) -> str:
+    """The BCM Champion is modeled as the workspace's first admin
+    (same `get_first_admin` every other escalation in this app already
+    routes to) -- this app has no per-department Champion concept (see
+    module docstring)."""
+    from workspaces.models import get_first_admin
+
+    champion = get_first_admin(team_id)
+    return champion if champion and champion != exclude_user_id else ""
 
 
 # ---------- completion: feed the existing Threat Profile pipeline ----------
@@ -572,13 +924,15 @@ def _build_summary_docx(q) -> bytes:
     """A real minimal .docx of the questionnaire answers -- Plan.file_data
     is required, same as the ai_draft path (plans/draft_generation.py's
     _build_docx), since there's no uploaded source file for this path either."""
+    import io
+
     import docx
 
     doc = docx.Document()
     doc.add_paragraph("Business Impact Analysis -- guided questionnaire")
     for a in q.activities:
-        doc.add_paragraph(f"{a.get('name', '')}: {a.get('description', '')}")
-    buf = __import__("io").BytesIO()
+        doc.add_paragraph(f"{a.get('name', '')}: {a.get('description', '')} (Tier {a.get('tier')}, MTPD {_time_label(a.get('mtpd_minutes'))})")
+    buf = io.BytesIO()
     doc.save(buf)
     return buf.getvalue()
 

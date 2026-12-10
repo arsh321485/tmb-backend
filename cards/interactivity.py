@@ -199,8 +199,14 @@ def handle_view_submission(payload: dict) -> None:
         bia_questionnaire_v2.handle_context_submission(payload, bot_token)
     elif callback_id == bia_questionnaire_v2.CALLBACK_ID_ACTIVITIES:
         bia_questionnaire_v2.handle_activities_submission(payload, bot_token)
-    elif callback_id == bia_questionnaire_v2.CALLBACK_ID_ASSESS:
-        bia_questionnaire_v2.handle_assess_submission(payload, bot_token)
+    elif callback_id == bia_questionnaire_v2.CALLBACK_ID_IMPACT:
+        bia_questionnaire_v2.handle_impact_submission(payload, bot_token)
+    elif callback_id == bia_questionnaire_v2.CALLBACK_ID_RECOVERY:
+        bia_questionnaire_v2.handle_recovery_submission(payload, bot_token)
+    elif callback_id == bia_questionnaire_v2.CALLBACK_ID_RESOURCES:
+        bia_questionnaire_v2.handle_resources_submission(payload, bot_token)
+    elif callback_id == bia_questionnaire_v2.CALLBACK_ID_REVIEW:
+        bia_questionnaire_v2.handle_review_submission(payload, bot_token)
     else:
         logger.info("view_submission with no handler: callback_id=%s", callback_id)
 
