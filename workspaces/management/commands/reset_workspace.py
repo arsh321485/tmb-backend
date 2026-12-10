@@ -1,3 +1,5 @@
+import time
+
 import requests
 from django.core.management.base import BaseCommand
 
@@ -40,16 +42,35 @@ class Command(BaseCommand):
         channel_id = workspace.new_design_preview_channel_id
         if channel_id:
             if dry_run:
-                self.stdout.write(f"[dry-run] Would archive channel {channel_id}")
+                self.stdout.write(
+                    f"[dry-run] Would rename channel {channel_id} out of the way, then archive it"
+                )
             else:
+                headers = {"Authorization": f"Bearer {workspace.bot_token}"}
+                # Slack never frees up a channel name just because it's
+                # archived -- the next install's conversations.create would
+                # hit "name_taken" otherwise. Rename it out of the way
+                # first so the real name (#testmyplan-command-center) is
+                # free again for the next workspace install.
+                rename_resp = requests.post(
+                    "https://slack.com/api/conversations.rename",
+                    headers=headers,
+                    json={"channel": channel_id, "name": f"testmyplan-command-center-old-{int(time.time())}"},
+                    timeout=10,
+                ).json()
+                if not rename_resp.get("ok"):
+                    self.stdout.write(
+                        self.style.WARNING(f"Could not rename {channel_id}: {rename_resp.get('error')}")
+                    )
+
                 resp = requests.post(
                     "https://slack.com/api/conversations.archive",
-                    headers={"Authorization": f"Bearer {workspace.bot_token}"},
+                    headers=headers,
                     json={"channel": channel_id},
                     timeout=10,
                 ).json()
                 if resp.get("ok") or resp.get("error") == "already_archived":
-                    self.stdout.write(self.style.SUCCESS(f"Archived channel {channel_id}"))
+                    self.stdout.write(self.style.SUCCESS(f"Renamed and archived channel {channel_id}"))
                 else:
                     self.stdout.write(self.style.WARNING(f"Could not archive {channel_id}: {resp.get('error')}"))
 
