@@ -26,3 +26,24 @@ PLANS = {
         "mode": "payment",
     },
 }
+
+# Which cards.admins_v2_data.MODULE_ADMINS ids each plan entitles a
+# workspace to, straight from pricing.html's own copy:
+# - Essentials: "Any one module: Business Continuity, Cybersecurity, OT
+#   and ICS or Data Protection" -- buyer picks exactly 1 (see
+#   PLANS_REQUIRING_MODULE_PICK).
+# - Program: "Cybersecurity, Data Protection and Business Continuity"
+#   -- fixed set, does NOT include OT and ICS.
+# - OT and ICS add-on: "Add plant, grid and pipeline drills to Program"
+#   -- only makes sense stacked on an existing paid Program; adds just
+#   ot_ics (requires Program already purchased, enforced in
+#   billing/views.py::slack_checkout_redirect).
+# - Single drill: same "one module" shape as Essentials -- buyer picks 1.
+PLAN_FIXED_MODULES = {
+    "program": ["cyber", "privacy", "bc"],
+    "ot_addon": ["ot_ics"],
+}
+
+# Plans where the buyer must pick exactly one module at purchase time
+# (passed through as Stripe Checkout metadata, read back in the webhook).
+PLANS_REQUIRING_MODULE_PICK = ["essentials", "single_drill"]

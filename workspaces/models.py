@@ -44,6 +44,25 @@ class Workspace(me.Document):
     # calls only let one through.
     onboarding_completed = me.BooleanField(default=False)
 
+    # Paywall (sir's call, confirmed): a brand-new workspace no longer
+    # gets the real Command Center for free -- it gets a locked
+    # #testmyplan-get-started channel with pricing instead (see
+    # cards/paywall_v2.py), and only unlocks once Stripe confirms payment
+    # (billing/webhooks.py). An already-onboarded workspace from before
+    # this existed has `paid` left False with `entitled_modules` empty,
+    # which cards/admins_v2_data.py treats as "unrestricted" so old
+    # workspaces aren't retroactively locked out of modules they already
+    # had.
+    paid = me.BooleanField(default=False)
+    plan_key = me.StringField(required=False)  # "essentials" | "program" | "ot_addon" | "single_drill"
+    entitled_modules = me.ListField(me.StringField(), default=list)  # subset of cards.admins_v2_data.TOGGLEABLE_MODULES
+    stripe_customer_id = me.StringField(required=False)
+    stripe_subscription_id = me.StringField(required=False)
+
+    # Cached the same way as new_design_preview_channel_id -- the locked
+    # pricing channel shown before payment.
+    paywall_channel_id = me.StringField(required=False)
+
     meta = {"collection": "workspaces"}
 
 
