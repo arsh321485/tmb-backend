@@ -35,19 +35,17 @@ def create_checkout_session(request):
         price_data["recurring"] = {"interval": plan["interval"]}
 
     frontend_base = settings.FRONTEND_URL.rstrip("/")
-    # BILLING_SUCCESS_URL (set in .env) overrides this for local testing,
-    # so a locally-running frontend's /billing/success page gets hit
-    # instead of the deployed one.
-    success_url = (
-        settings.BILLING_SUCCESS_URL
-        or f"{frontend_base}/billing/success?session_id={{CHECKOUT_SESSION_ID}}"
-    )
+    # The frontend sends its own origin here (works for both localhost and
+    # the live site, no backend-side env var needed) -- fall back to the
+    # configured FRONTEND_URL only if a caller doesn't send one.
+    success_url = body.get("success_url") or f"{frontend_base}/billing/success?session_id={{CHECKOUT_SESSION_ID}}"
+    cancel_url = body.get("cancel_url") or f"{frontend_base}/home/pricing"
     try:
         session = stripe.checkout.Session.create(
             mode=plan["mode"],
             line_items=[{"price_data": price_data, "quantity": 1}],
             success_url=success_url,
-            cancel_url=f"{frontend_base}/home/pricing?checkout=cancel",
+            cancel_url=cancel_url,
         )
     except stripe.error.StripeError as exc:
         return JsonResponse({"error": str(exc)}, status=502)
