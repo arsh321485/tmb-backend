@@ -214,6 +214,26 @@ def build_start_card() -> dict:
     }
 
 
+def build_bcp_subnav_v2(active: str) -> dict:
+    """Second-level nav row for the "no BCP on file" guided Q&A --
+    Department/Activities/Review stay reachable from each other at any
+    time (sir's call: once Department context was saved, its only
+    button disappeared from the Activities screen for good, leaving no
+    way back to edit it -- same problem would've hit Review too)."""
+    steps = [("Department", "department"), ("Activities", "activities"), ("Review", "review")]
+    elements = []
+    for label, step_id in steps:
+        elements.append(
+            {
+                "type": "button",
+                "text": {"type": "plain_text", "text": label, "emoji": True},
+                "action_id": f"v2_bcp_subnav__{step_id}",
+                **({"style": "primary"} if step_id == active else {}),
+            }
+        )
+    return {"type": "actions", "elements": elements}
+
+
 def build_activities_card(q) -> dict:
     lines = []
     for i, a in enumerate(q.activities):
@@ -221,6 +241,7 @@ def build_activities_card(q) -> dict:
         lines.append(f"{mark} *{i + 1}. {a.get('name', '')}* -- {a.get('description', '')}".rstrip(" -"))
 
     blocks = [
+        build_bcp_subnav_v2("activities"),
         {"type": "header", "text": {"type": "plain_text", "text": ":clipboard: Activities", "emoji": True}},
     ]
     if not q.context:
@@ -263,6 +284,7 @@ def build_review_card(q) -> dict:
             f"RPO {_time_label(a.get('recovery', {}).get('rpo_minutes'))}"
         )
     blocks = [
+        build_bcp_subnav_v2("review"),
         {"type": "header", "text": {"type": "plain_text", "text": ":mag: Review and submit", "emoji": True}},
         {
             "type": "section",
