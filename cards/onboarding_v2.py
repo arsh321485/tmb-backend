@@ -78,57 +78,6 @@ def build_admin_welcome_card(team_id: str, installer_slack_user_id: str, bot_tok
     }
 
 
-def build_locked_welcome_card(team_id: str, installer_slack_user_id: str, bot_token: str) -> dict:
-    """Blurred preview of the real Welcome card, shown in the Command
-    Center channel the moment a brand-new workspace installs -- lets
-    them see the channel/shape of the product right away, but nothing
-    is actually usable until payment unlocks the clear version via
-    unlock_after_payment -> send_new_design_preview (same channel,
-    overwritten in place)."""
-    from django.conf import settings
-
-    from .admin_welcome_card_image import get_locked_admin_welcome_card_image_url
-
-    replacements = welcome_card_replacements(team_id, installer_slack_user_id, bot_token)
-    image_url = get_locked_admin_welcome_card_image_url(settings.BACKEND_URL, replacements["USER_NAME"])
-    return {
-        "blocks": [
-            {"type": "image", "image_url": image_url, "alt_text": "Welcome to TestMyPlan (locked)"},
-            {
-                "type": "section",
-                "text": {
-                    "type": "mrkdwn",
-                    "text": ":lock: *Pick a plan in #testmyplan-get-started to unlock this.*",
-                },
-            },
-        ]
-    }
-
-
-def send_locked_preview(team_id: str, installer_slack_user_id: str, bot_token: str) -> None:
-    """
-    Called on every new workspace install, alongside the paywall card --
-    creates #testmyplan-command-center right away (same channel the real
-    onboarding reuses once paid) and posts a blurred, non-interactive
-    preview of it so the workspace can see the channel exists and get a
-    sense of the product, without anything in it actually being usable
-    pre-payment.
-    """
-    try:
-        channel_id = ensure_preview_channel(team_id, bot_token)
-
-        if installer_slack_user_id:
-            try:
-                _call("conversations.invite", bot_token, channel=channel_id, users=installer_slack_user_id)
-            except SlackApiError:
-                pass  # already a member, or can't invite -- not fatal
-
-        card = build_locked_welcome_card(team_id, installer_slack_user_id, bot_token)
-        post_card_to_channel(channel_id, card, bot_token)
-    except SlackApiError:
-        logger.exception("Failed to post locked preview for team %s", team_id)
-
-
 def ensure_preview_channel(team_id: str, bot_token: str) -> str:
     """
     Cached on the Workspace record the moment it's created, so a later
@@ -190,20 +139,19 @@ def send_new_design_preview(team_id: str, installer_slack_user_id: str, bot_toke
 
 def unlock_after_payment(team_id: str, installer_slack_user_id: str, bot_token: str) -> None:
     """
-    Paywall unlock (sir's call, confirmed): a brand-new workspace gets
-    cards/paywall_v2.py's locked pricing channel instead of the real
-    Command Center right after OAuth. This is what billing/webhooks.py
-    calls once Stripe confirms `checkout.session.completed` -- same
-    create-channel-and-post-Welcome-card work send_new_design_preview
-    always did, just moved to run on confirmed payment instead of
-    unconditionally on install. Guarded by claim_onboarding() the same
-    way, so a Stripe webhook retry can't post the Welcome card twice.
+    Paywall unlock (sir's call, confirmed): the Command Center channel
+    and its real Welcome card already exist from install time (see
+    accounts/views.py::_send_real_welcome_card) -- only the OTHER
+    screens (clicked via the nav bar) were locked until now, gated by
+    workspace.paid in interactivity_v2.py's paywall gate. So there's no
+    card left to (re-)post here; this just sends the one-time intro DM.
+    Guarded by claim_onboarding() so a Stripe webhook retry can't send
+    that DM twice.
     """
     from workspaces.models import Workspace, claim_onboarding
 
     if not claim_onboarding(team_id):
         return
-    send_new_design_preview(team_id, installer_slack_user_id, bot_token)
 
     if installer_slack_user_id:
         from .intro_card_v2 import send_intro_dm

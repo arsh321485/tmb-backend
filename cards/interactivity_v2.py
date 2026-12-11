@@ -210,6 +210,39 @@ def handle_block_action_v2(payload: dict) -> None:
     top_channel_id = payload.get("channel", {}).get("id", "")
     top_message_ts = payload.get("message", {}).get("ts", "")
 
+    # Paywall gate (sir's call, confirmed): the Welcome card itself stays
+    # real/clear the moment a workspace installs, but clicking away from
+    # it into any other screen is blocked until payment -- shown as a
+    # locked nudge back to the paywall channel instead of the real
+    # content. v2_nav_jump__welcome is excluded since that's just going
+    # BACK to the one screen that's always visible anyway.
+    _GATED_NAV_ACTIONS = {"v2_welcome_next"}
+    if (action_id in _GATED_NAV_ACTIONS or (action_id.startswith("v2_nav_jump__") and action_id != "v2_nav_jump__welcome")) and slack_team_id:
+        from workspaces.models import Workspace
+
+        ws = Workspace.objects(team_id=slack_team_id).first()
+        if not ws or not ws.paid:
+            from django.conf import settings
+
+            from .admin_welcome_card_image import get_locked_admin_welcome_card_image_url
+
+            image_url = get_locked_admin_welcome_card_image_url(settings.BACKEND_URL, "there")
+            locked_card = {
+                "blocks": [
+                    {"type": "image", "image_url": image_url, "alt_text": "Locked"},
+                    {
+                        "type": "section",
+                        "text": {
+                            "type": "mrkdwn",
+                            "text": ":lock: *This screen is locked.*\nPick a plan in #testmyplan-get-started to unlock it.",
+                        },
+                    },
+                ]
+            }
+            if response_url:
+                _replace_message(response_url, locked_card, bot_token, top_channel_id, top_message_ts)
+            return
+
     if action_id.startswith("v2_paywall_module_"):
         from .paywall_v2 import build_paywall_card, read_selected_modules
 
