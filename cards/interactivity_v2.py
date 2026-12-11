@@ -225,8 +225,16 @@ def handle_block_action_v2(payload: dict) -> None:
             from django.conf import settings
 
             from .admin_welcome_card_image import get_locked_admin_welcome_card_image_url
-            from .nav_v2 import with_nav_bar_v2
 
+            # with_nav_bar_v2 is already imported at module level (top of
+            # this file) -- a second, local import here broke every OTHER
+            # with_nav_bar_v2 call in this giant function with
+            # UnboundLocalError whenever this gate branch didn't happen to
+            # run first (confirmed live: broke "Continue to Threat
+            # Profile" and would have broken any other nav redraw too).
+            # Python treats a name as local to the WHOLE function the
+            # moment any import/assignment to it appears anywhere in that
+            # function body, regardless of order.
             image_url = get_locked_admin_welcome_card_image_url(settings.BACKEND_URL, "there")
             locked_card = with_nav_bar_v2(
                 {
