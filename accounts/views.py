@@ -212,6 +212,7 @@ def slack_callback(request):
         # (cards/onboarding_v2.py::unlock_after_payment) only runs once
         # billing/webhooks.py confirms a real Stripe payment.
         _send_paywall_card(team_id, bot_token, authed_user_id)
+        _send_locked_command_center_preview(team_id, bot_token, authed_user_id)
         # Chain straight into the second Slack app's own "Allow" screen --
         # same workspace, no form again. Slack already knows who they are,
         # so this is just one more consent click, not a repeat sign-up.
@@ -271,6 +272,25 @@ def _send_paywall_card(team_id: str, bot_token: str, installer_slack_user_id: st
         import logging
 
         logging.getLogger(__name__).exception("Failed to post paywall card for team %s", team_id)
+
+
+def _send_locked_command_center_preview(team_id: str, bot_token: str, installer_slack_user_id: str | None = None) -> None:
+    """
+    Alongside the paywall card: creates #testmyplan-command-center right
+    away with a blurred preview (sir's call, confirmed) instead of
+    waiting for payment to create it -- lets a brand-new workspace see
+    the channel and the shape of the product immediately, while nothing
+    in it is actually usable until unlock_after_payment replaces this
+    preview with the real cards.
+    """
+    from cards.onboarding_v2 import send_locked_preview
+
+    try:
+        send_locked_preview(team_id, installer_slack_user_id, bot_token)
+    except Exception:
+        import logging
+
+        logging.getLogger(__name__).exception("Failed to post locked Command Center preview for team %s", team_id)
 
 
 # ---------------------------------------------------------------------------

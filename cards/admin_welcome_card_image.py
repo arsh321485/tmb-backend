@@ -13,7 +13,7 @@ import io
 from PIL import Image, ImageDraw
 
 from .card_image_common import (
-    BG, BRAND_RED, GENERATED_DIR, cache_write, INK, MUTED, TEAL, TEAL_BG,
+    BG, BRAND_RED, GENERATED_DIR, blur_png, cache_write, INK, MUTED, TEAL, TEAL_BG,
     draw_footer_bar, font, wrap,
 )
 
@@ -127,5 +127,20 @@ def get_admin_welcome_card_image_url(backend_url: str, user_name: str) -> str:
     path = GENERATED_DIR / filename
     if not path.exists():
         data = render_admin_welcome_card_image(user_name)
+        cache_write(path, data)
+    return f"{backend_url}/assets/generated/{filename}"
+
+
+def get_locked_admin_welcome_card_image_url(backend_url: str, user_name: str) -> str:
+    """Blurred preview shown in the Command Center channel before
+    payment -- same card, same cache-key scheme, just a
+    'locked_'-prefixed filename so it doesn't collide with the real
+    (clear) one."""
+    key_source = "|".join([_TEMPLATE_VERSION, user_name])
+    key = hashlib.sha1(key_source.encode("utf-8")).hexdigest()[:20]
+    filename = f"lockedadminwelcome_{key}.png"
+    path = GENERATED_DIR / filename
+    if not path.exists():
+        data = blur_png(render_admin_welcome_card_image(user_name))
         cache_write(path, data)
     return f"{backend_url}/assets/generated/{filename}"

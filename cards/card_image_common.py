@@ -5,9 +5,10 @@ header circles, so every card image stays visually consistent instead
 of each file redefining its own slightly-different copy.
 """
 
+import io
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 STATIC_ASSETS_DIR = Path(__file__).parent / "static_assets"
 GENERATED_DIR = STATIC_ASSETS_DIR / "generated"
@@ -25,6 +26,18 @@ def cache_write(path: Path, data: bytes) -> None:
     from .generated_asset_storage import store_generated_asset
 
     store_generated_asset(path.name, data)
+
+
+def blur_png(data: bytes, radius: int = 14) -> bytes:
+    """Heavily blurs a rendered card PNG for the paywall's "locked"
+    preview -- same image, not a separate design, so it stays visually
+    in sync with the real card automatically as that card's own design
+    changes."""
+    img = Image.open(io.BytesIO(data)).convert("RGB")
+    blurred = img.filter(ImageFilter.GaussianBlur(radius))
+    buf = io.BytesIO()
+    blurred.save(buf, format="PNG")
+    return buf.getvalue()
 
 _FONT_DIR = Path(__file__).parent / "static_assets" / "fonts"
 _REGULAR_FONT = "LiberationSans-Regular.ttf"
