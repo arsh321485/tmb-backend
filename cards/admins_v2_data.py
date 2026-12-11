@@ -225,7 +225,45 @@ _MODULE_TAGS = {
 }
 
 
-def build_admins_card(state: dict, people: list, current_user_id: str, entitled_modules: list | None = None) -> dict:
+def _ot_addon_upgrade_block(team_id: str) -> dict | None:
+    """Shown only to an already-paid Program workspace that hasn't
+    bought the OT and ICS add-on yet -- the add-on's "Continue to
+    payment" button otherwise only ever existed on the paywall card
+    (cards/paywall_v2.py), which a workspace never sees again once
+    Program unlocks the real Command Center. Confirmed this was a real
+    gap: there was no way at all to start that purchase after the
+    initial payment."""
+    if not team_id:
+        return None
+    from workspaces.models import Workspace
+
+    ws = Workspace.objects(team_id=team_id).first()
+    if not ws or not ws.paid or ws.plan_key != "program" or "ot_ics" in (ws.entitled_modules or []):
+        return None
+
+    from django.conf import settings
+
+    from .signed_links import sign_checkout_params
+
+    signed = sign_checkout_params({"team_id": team_id, "plan": "ot_addon"})
+    url = f"{settings.BACKEND_URL}/api/billing/slack-checkout?{signed}"
+    return {
+        "type": "section",
+        "text": {
+            "type": "mrkdwn",
+            "text": ":gear: *Want OT and ICS too?* Add it to your Program plan -- $1,499/year.",
+        },
+        "accessory": {
+            "type": "button",
+            "text": {"type": "plain_text", "text": "Add OT and ICS", "emoji": True},
+            "action_id": "v2_admin_ot_addon_upgrade",
+            "url": url,
+            "style": "primary",
+        },
+    }
+
+
+def build_admins_card(state: dict, people: list, current_user_id: str, entitled_modules: list | None = None, team_id: str = "") -> dict:
     """Rendered with the header/heading/module-box visuals as a real
     image (sir's "Select your modules" design) -- the actual toggle
     still has to be a real Slack checkboxes element underneath it
@@ -259,6 +297,7 @@ def build_admins_card(state: dict, people: list, current_user_id: str, entitled_
     ]
     footer_note = "RTO, RPO and MTPOD apply in every module the moment containment takes a system offline."
     image_url = get_module_select_card_image_url(settings.BACKEND_URL, image_modules, picked_count, len(toggleable), footer_note)
+    ot_addon_block = _ot_addon_upgrade_block(team_id)
 
     blocks = [
         {"type": "image", "image_url": image_url, "alt_text": "Select your modules"},
@@ -286,6 +325,7 @@ def build_admins_card(state: dict, people: list, current_user_id: str, entitled_
             },
         },
         {"type": "divider"},
+        *([ot_addon_block, {"type": "divider"}] if ot_addon_block else []),
         {
             "type": "actions",
             "elements": [

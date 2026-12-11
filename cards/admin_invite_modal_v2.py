@@ -102,7 +102,7 @@ def handle_submission(payload: dict, bot_token: str) -> None:
     entitled_modules = ws.entitled_modules if ws and ws.paid and ws.entitled_modules else None
 
     people = get_workspace_people(bot_token)
-    card = with_nav_bar_v2(build_admins_card(state, people, current_user_id, entitled_modules), "admins")
+    card = with_nav_bar_v2(build_admins_card(state, people, current_user_id, entitled_modules, team_id), "admins")
     requests.post(
         f"{SLACK_API_BASE}/chat.update",
         headers={"Authorization": f"Bearer {bot_token}"},

@@ -168,7 +168,7 @@ def _entitled_modules(team_id: str) -> list | None:
 
 def _redraw_admins(response_url: str, bot_token: str, current_user_id: str, state: dict, team_id: str = "") -> None:
     people = get_workspace_people(bot_token)
-    _replace_message(response_url, with_nav_bar_v2(build_admins_card(state, people, current_user_id, _entitled_modules(team_id)), "admins"))
+    _replace_message(response_url, with_nav_bar_v2(build_admins_card(state, people, current_user_id, _entitled_modules(team_id), team_id), "admins"))
 
 
 def _redraw_bia_upload(response_url: str, slack_team_id: str, channel_id: str = "", message_ts: str = "", user_id: str = "", bot_token: str = "") -> None:
