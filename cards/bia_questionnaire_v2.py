@@ -441,7 +441,7 @@ def open_context_modal(trigger_id: str, q, bot_token: str, channel_id: str = "",
         "callback_id": CALLBACK_ID_CONTEXT,
         "private_metadata": json.dumps({"team_id": q.team_id, "channel_id": channel_id, "message_ts": message_ts}),
         "title": {"type": "plain_text", "text": "Department context"},
-        "submit": {"type": "plain_text", "text": "Next"},
+        "submit": {"type": "plain_text", "text": "Done"},
         "close": {"type": "plain_text", "text": "Cancel"},
         "blocks": [
             _text_block("dept_purpose", "What does your department do?", ctx.get("dept_purpose", ""), multiline=True,
