@@ -141,7 +141,13 @@ def build_paywall_card(team_id: str, selected_modules: dict | None = None) -> di
         {"type": "context", "elements": [{"type": "mrkdwn", "text": "Nothing else in this workspace is set up until payment goes through."}]},
         {
             "type": "section",
-            "text": {"type": "mrkdwn", "text": f"Full details on each plan: <{pricing_url}|see the pricing page>."},
+            "text": {"type": "mrkdwn", "text": ":bar_chart: *Want the full breakdown first?*\nCompare every plan side by side before you decide."},
+            "accessory": {
+                "type": "button",
+                "text": {"type": "plain_text", "text": "See pricing page", "emoji": True},
+                "url": pricing_url,
+                "action_id": "v2_paywall_view_pricing",
+            },
         },
         {"type": "divider"},
     ]
