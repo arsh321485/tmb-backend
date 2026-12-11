@@ -22,7 +22,7 @@ from .card_image_common import BG, CARD_BG, CARD_BORDER, GENERATED_DIR, INK, MUT
 # cache key below is keyed off real field values, not just this
 # version, so an unbumped version here would keep serving an already-
 # cached (and now stale) image for the same answers forever.
-_TEMPLATE_VERSION = "v2"
+_TEMPLATE_VERSION = "v3"
 
 
 def render_department_card_image(fields: list[tuple[str, str]]) -> bytes:
@@ -37,8 +37,10 @@ def render_department_card_image(fields: list[tuple[str, str]]) -> bytes:
 
     measure_img = Image.new("RGB", (10, 10))
     measure_draw = ImageDraw.Draw(measure_img)
-    label_font = font(True, 16)
+    label_font = font(True, 20)
     value_font = font(False, 22)
+    label_h = 30
+    value_line_h = 28
 
     box_pad = 28
     inner_w = width - pad * 2 - box_pad * 2
@@ -52,7 +54,7 @@ def render_department_card_image(fields: list[tuple[str, str]]) -> bytes:
         raw_lines = (value or "not set").split("\n")
         lines = [wrapped for raw in raw_lines for wrapped in (wrap(measure_draw, raw, value_font, inner_w) or [""])]
         value_lines_per_row.append(lines)
-        row_heights.append(22 + len(lines) * 28)
+        row_heights.append(label_h + len(lines) * value_line_h)
 
     box_h = box_pad * 2 + sum(row_heights) + row_gap * (len(fields) - 1)
     height = pad + header_h + title_h + gap + box_h + pad + footer_h
@@ -81,13 +83,13 @@ def render_department_card_image(fields: list[tuple[str, str]]) -> bytes:
     draw.rounded_rectangle([pad, y, width - pad, y + box_h], radius=14, fill=CARD_BG, outline=CARD_BORDER, width=2)
     fy = y + box_pad
     for i, (label, _value) in enumerate(fields):
-        draw.text((pad + box_pad, fy), label.upper(), font=label_font, fill=MUTED)
-        fy += 22
+        draw.text((pad + box_pad, fy), label, font=label_font, fill=INK)
+        fy += label_h
         for line in value_lines_per_row[i]:
-            draw.text((pad + box_pad, fy), line, font=value_font, fill=INK)
-            fy += 28
+            draw.text((pad + box_pad, fy), line, font=value_font, fill=MUTED)
+            fy += value_line_h
         if i < len(fields) - 1:
-            fy += row_gap - 28
+            fy += row_gap
 
     y += box_h
 
