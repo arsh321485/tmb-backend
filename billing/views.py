@@ -119,3 +119,29 @@ def slack_checkout_redirect(request):
 
 def publishable_key(request):
     return JsonResponse({"publishableKey": settings.STRIPE_PUBLISHABLE_KEY})
+
+
+@require_GET
+def checkout_session_info(request):
+    """
+    Lets the success page deep-link "Open Slack" straight at the
+    workspace that just paid, instead of the generic app.slack.com --
+    the team_id was already stashed in the session's metadata when it
+    was created (slack_checkout_redirect above), so this just reads it
+    back given the session_id the success page already has in its URL.
+    """
+    session_id = request.GET.get("session_id", "")
+    if not session_id.startswith(("cs_test_", "cs_live_")):
+        return JsonResponse({"error": "invalid session_id"}, status=400)
+
+    stripe.api_key = settings.STRIPE_SECRET_KEY
+    if not stripe.api_key:
+        return JsonResponse({"error": "payments are not configured yet"}, status=503)
+
+    try:
+        session = stripe.checkout.Session.retrieve(session_id)
+    except stripe.error.StripeError:
+        return JsonResponse({"error": "session not found"}, status=404)
+
+    team_id = (session.metadata or {}).get("team_id", "")
+    return JsonResponse({"team_id": team_id, "paid": session.payment_status == "paid"})
