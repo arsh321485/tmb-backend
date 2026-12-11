@@ -137,25 +137,67 @@ def send_new_design_preview(team_id: str, installer_slack_user_id: str, bot_toke
         logger.exception("Failed to post new-design welcome card for team %s", team_id)
 
 
+def _clear_bot_messages(channel_id: str, bot_token: str) -> None:
+    """Deletes every bot-posted message in the channel (join/leave system
+    messages are left alone) -- used right before unlock_after_payment
+    posts the fresh real Welcome card, so the stale install-time card
+    (which may have been overwritten in place with the locked screen,
+    see interactivity_v2.py's paywall gate) doesn't linger above it."""
+    import requests
+
+    try:
+        history = requests.get(
+            "https://slack.com/api/conversations.history",
+            headers={"Authorization": f"Bearer {bot_token}"},
+            params={"channel": channel_id, "limit": 50},
+            timeout=10,
+        ).json()
+    except Exception:
+        logger.exception("Failed to list messages to clear in channel %s", channel_id)
+        return
+
+    for message in history.get("messages", []) or []:
+        if message.get("subtype") in ("channel_join", "channel_leave"):
+            continue
+        if not (message.get("bot_id") or message.get("app_id")):
+            continue
+        try:
+            requests.post(
+                "https://slack.com/api/chat.delete",
+                headers={"Authorization": f"Bearer {bot_token}"},
+                json={"channel": channel_id, "ts": message.get("ts")},
+                timeout=10,
+            )
+        except Exception:
+            logger.exception("Failed to delete stale message %s in channel %s", message.get("ts"), channel_id)
+
+
 def unlock_after_payment(team_id: str, installer_slack_user_id: str, bot_token: str) -> None:
     """
-    Paywall unlock (sir's call, confirmed): the Command Center channel
-    and its real Welcome card already exist from install time (see
-    accounts/views.py::_send_real_welcome_card) -- only the OTHER
-    screens (clicked via the nav bar) were locked until now, gated by
-    workspace.paid in interactivity_v2.py's paywall gate. So there's no
-    card left to (re-)post here; this just sends the one-time intro DM.
-    Guarded by claim_onboarding() so a Stripe webhook retry can't send
-    that DM twice.
+    Paywall unlock (sir's call, confirmed): posts a brand-new, real
+    Welcome card into the Command Center channel the instant payment
+    confirms, instead of waiting for the user to click back into the
+    stale install-time message. Confirmed live this matters: if a gated
+    tab got clicked before paying, interactivity_v2.py's paywall gate
+    overwrites that one message in place with a locked card -- leaving
+    the user looking at a dead, un-refreshed screen for however long
+    until they happen to click "Welcome" again. A fresh message removes
+    that wait entirely. Guarded by claim_onboarding() so a Stripe
+    webhook retry can't post it (or the intro DM) twice.
     """
     from workspaces.models import Workspace, claim_onboarding
 
     if not claim_onboarding(team_id):
         return
 
+    workspace = Workspace.objects(team_id=team_id).first()
+    if workspace and workspace.new_design_preview_channel_id:
+        _clear_bot_messages(workspace.new_design_preview_channel_id, bot_token)
+
+    send_new_design_preview(team_id, installer_slack_user_id, bot_token)
+
     if installer_slack_user_id:
         from .intro_card_v2 import send_intro_dm
 
-        workspace = Workspace.objects(team_id=team_id).first()
         recipient_name = _real_user_name(installer_slack_user_id, bot_token)
         send_intro_dm(installer_slack_user_id, recipient_name, workspace.team_name if workspace else "", bot_token)
