@@ -39,40 +39,46 @@ class Command(BaseCommand):
         self.stdout.write(f"Workspace: {workspace.team_name} ({team_id})")
         self.stdout.write(f"Installed by: {workspace.installed_by_slack_user_id}")
 
-        channel_id = workspace.new_design_preview_channel_id
-        if channel_id:
+        # Both the real Command Center channel and the paywall/pricing
+        # channel use cached, fixed names (testmyplan-command-center /
+        # testmyplan-get-started) -- either one left merely archived
+        # blocks that exact name forever, so a later reinstall's
+        # conversations.create would hit "name_taken".
+        channel_ids = {
+            "command-center": workspace.new_design_preview_channel_id,
+            "paywall": getattr(workspace, "paywall_channel_id", None),
+        }
+        for label, channel_id in channel_ids.items():
+            if not channel_id:
+                continue
             if dry_run:
                 self.stdout.write(
-                    f"[dry-run] Would rename channel {channel_id} out of the way, then archive it"
+                    f"[dry-run] Would rename {label} channel {channel_id} out of the way, then archive it"
                 )
-            else:
-                headers = {"Authorization": f"Bearer {workspace.bot_token}"}
-                # Slack never frees up a channel name just because it's
-                # archived -- the next install's conversations.create would
-                # hit "name_taken" otherwise. Rename it out of the way
-                # first so the real name (#testmyplan-command-center) is
-                # free again for the next workspace install.
-                rename_resp = requests.post(
-                    "https://slack.com/api/conversations.rename",
-                    headers=headers,
-                    json={"channel": channel_id, "name": f"testmyplan-command-center-old-{int(time.time())}"},
-                    timeout=10,
-                ).json()
-                if not rename_resp.get("ok"):
-                    self.stdout.write(
-                        self.style.WARNING(f"Could not rename {channel_id}: {rename_resp.get('error')}")
-                    )
+                continue
 
-                resp = requests.post(
-                    "https://slack.com/api/conversations.archive",
-                    headers=headers,
-                    json={"channel": channel_id},
-                    timeout=10,
-                ).json()
-                if resp.get("ok") or resp.get("error") == "already_archived":
-                    self.stdout.write(self.style.SUCCESS(f"Renamed and archived channel {channel_id}"))
-                else:
-                    self.stdout.write(self.style.WARNING(f"Could not archive {channel_id}: {resp.get('error')}"))
+            headers = {"Authorization": f"Bearer {workspace.bot_token}"}
+            rename_resp = requests.post(
+                "https://slack.com/api/conversations.rename",
+                headers=headers,
+                json={"channel": channel_id, "name": f"testmyplan-{label}-old-{int(time.time())}"},
+                timeout=10,
+            ).json()
+            if not rename_resp.get("ok"):
+                self.stdout.write(
+                    self.style.WARNING(f"Could not rename {channel_id}: {rename_resp.get('error')}")
+                )
+
+            resp = requests.post(
+                "https://slack.com/api/conversations.archive",
+                headers=headers,
+                json={"channel": channel_id},
+                timeout=10,
+            ).json()
+            if resp.get("ok") or resp.get("error") == "already_archived":
+                self.stdout.write(self.style.SUCCESS(f"Renamed and archived {label} channel {channel_id}"))
+            else:
+                self.stdout.write(self.style.WARNING(f"Could not archive {channel_id}: {resp.get('error')}"))
 
         chatbot_install = ChatbotInstall.objects(team_id=team_id).first()
 
