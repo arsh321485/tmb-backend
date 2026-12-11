@@ -234,29 +234,38 @@ def build_bcp_subnav_v2(active: str) -> dict:
     return {"type": "actions", "elements": elements}
 
 
-def build_department_card(q) -> dict:
-    """Inline "Department" tab -- shows what's on file as a plain
-    summary with an Edit button, instead of popping the modal straight
-    open the instant this nav tab is clicked (sir's call: clicking a
-    nav tab should land you on a screen in this same space, not
-    immediately throw a popup at you)."""
+def build_department_card(q, bot_token: str = "") -> dict:
+    """Inline "Department" tab -- shows what's on file as a real
+    template image with an Edit button, instead of popping the modal
+    straight open the instant this nav tab is clicked (sir's call:
+    clicking a nav tab should land you on a screen in this same space,
+    not immediately throw a popup at you)."""
+    from django.conf import settings
+
+    from .department_card_image import get_department_card_image_url
+
     ctx = q.context or {}
-    blocks = [
-        build_bcp_subnav_v2("department"),
-        {"type": "header", "text": {"type": "plain_text", "text": ":office: Department context", "emoji": True}},
-    ]
+    blocks = [build_bcp_subnav_v2("department")]
+
     if not ctx:
+        blocks.append({"type": "header", "text": {"type": "plain_text", "text": ":office: Department context", "emoji": True}})
         blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "Not filled in yet."}})
     else:
-        dept_head = f"<@{ctx['dept_head_user_id']}>" if ctx.get("dept_head_user_id") else (ctx.get("dept_head") or "not set")
-        fields_text = (
-            f"*What does your department do?*\n{ctx.get('dept_purpose') or 'not set'}\n\n"
-            f"*Department head*\n{dept_head}\n\n"
-            f"*Number of staff*\n{ctx.get('headcount') or 'not set'}\n\n"
-            f"*Locations*\n{ctx.get('sites') or 'not set'}\n\n"
-            f"*Busy periods*\n{ctx.get('peak_periods') or 'not set'}"
-        )
-        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": fields_text}})
+        dept_head = ctx.get("dept_head") or "not set"
+        if ctx.get("dept_head_user_id") and bot_token:
+            from .onboarding_v2 import _real_user_name
+
+            dept_head = _real_user_name(ctx["dept_head_user_id"], bot_token)
+        fields = [
+            ("What does your department do?", ctx.get("dept_purpose") or ""),
+            ("Department head", dept_head),
+            ("Number of staff", ctx.get("headcount") or ""),
+            ("Locations", ctx.get("sites") or ""),
+            ("Busy periods", ctx.get("peak_periods") or ""),
+        ]
+        image_url = get_department_card_image_url(settings.BACKEND_URL, fields)
+        blocks.append({"type": "image", "image_url": image_url, "alt_text": "Department context"})
+
     blocks.append(
         {
             "type": "actions",
