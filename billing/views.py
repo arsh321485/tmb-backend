@@ -143,5 +143,8 @@ def checkout_session_info(request):
     except stripe.error.StripeError:
         return JsonResponse({"error": "session not found"}, status=404)
 
-    team_id = (session.metadata or {}).get("team_id", "")
+    # StripeObject's .get is interpreted as a dict-key lookup via
+    # __getattr__ (it isn't a real dict), so use item access instead --
+    # confirmed live: session.metadata.get(...) raises AttributeError.
+    team_id = session.metadata["team_id"] if session.metadata and "team_id" in session.metadata else ""
     return JsonResponse({"team_id": team_id, "paid": session.payment_status == "paid"})
