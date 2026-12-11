@@ -349,6 +349,23 @@ def _select_value(values: dict, block_id: str) -> str:
     return (opt or {}).get("value", "")
 
 
+def _user_select_value(values: dict, block_id: str) -> str:
+    return values.get(block_id, {}).get("value", {}).get("selected_user") or ""
+
+
+def _user_select_block(block_id: str, label: str, initial_user: str = "", optional: bool = False) -> dict:
+    block = {
+        "type": "input",
+        "block_id": block_id,
+        "optional": optional,
+        "label": {"type": "plain_text", "text": label[:150]},
+        "element": {"type": "users_select", "action_id": "value", "placeholder": {"type": "plain_text", "text": "Select a person"}},
+    }
+    if initial_user:
+        block["element"]["initial_user"] = initial_user
+    return block
+
+
 def _checked(values: dict, block_id: str) -> bool:
     return bool((values.get(block_id, {}).get("value", {}).get("selected_options") or []))
 
@@ -429,7 +446,8 @@ def open_context_modal(trigger_id: str, q, bot_token: str, channel_id: str = "",
         "blocks": [
             _text_block("dept_purpose", "What does your department do?", ctx.get("dept_purpose", ""), multiline=True,
                         help_text="One or two sentences on the products or services it provides."),
-            _text_block("dept_head", "Department head (name and role)", ctx.get("dept_head", "")),
+            _user_select_block("dept_head_user", "Department head", ctx.get("dept_head_user_id", "")),
+            _text_block("dept_head_role", "Their role/title", ctx.get("dept_head_role", ""), optional=True),
             _text_block("headcount", "Number of staff", str(ctx.get("headcount", "") or "")),
             _text_block("sites", "Locations where the department works (one per line)", ctx.get("sites", ""), multiline=True),
             _text_block("peak_periods", "Busy periods when a disruption would hurt more", ctx.get("peak_periods", ""), multiline=True, optional=True,
@@ -450,9 +468,21 @@ def handle_context_submission(payload: dict, bot_token: str) -> None:
         return
     q = _get_or_create(team_id)
     values = view.get("state", {}).get("values", {})
+
+    dept_head_user_id = _user_select_value(values, "dept_head_user")
+    dept_head_role = _text_value(values, "dept_head_role")[:150]
+    dept_head_name = ""
+    if dept_head_user_id:
+        from .onboarding_v2 import _real_user_name
+
+        dept_head_name = _real_user_name(dept_head_user_id, bot_token)
+    dept_head = f"{dept_head_name} ({dept_head_role})" if dept_head_name and dept_head_role else dept_head_name
+
     q.context = {
         "dept_purpose": _text_value(values, "dept_purpose")[:1000],
-        "dept_head": _text_value(values, "dept_head")[:150],
+        "dept_head": dept_head[:150],
+        "dept_head_user_id": dept_head_user_id,
+        "dept_head_role": dept_head_role,
         "headcount": _text_value(values, "headcount"),
         "sites": _text_value(values, "sites")[:1000],
         "peak_periods": _text_value(values, "peak_periods")[:500],
