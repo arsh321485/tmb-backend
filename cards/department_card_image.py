@@ -1,9 +1,11 @@
 """
 Renders the "Department context" summary (cards/bia_questionnaire_v2.py's
-build_department_card) as a real PNG -- same template-code approach as
-the other BIA/BCP cards (badge, bordered field box), instead of plain
-stacked Slack text. Varies per workspace (real answers), so the cache
-key is keyed off the actual field values, not a single static image.
+build_department_card) as a real PNG -- same template-code approach and
+visual language as the other cards (e.g. the "Select your modules"
+screen): a red accent word in the title and a small colored icon per
+field, instead of plain stacked Slack text. Varies per workspace (real
+answers), so the cache key is keyed off the actual field values, not a
+single static image.
 
 The "Edit" button stays a real Slack button underneath this image --
 not baked in, same reasoning as every other card with a genuine click
@@ -15,35 +17,100 @@ import io
 
 from PIL import Image, ImageDraw
 
-from .card_image_common import BG, CARD_BG, CARD_BORDER, GENERATED_DIR, INK, MUTED, cache_write, draw_footer_bar, font, wrap
-
+from .card_image_common import BG, BRAND_RED, CARD_BG, CARD_BORDER, GENERATED_DIR, INK, MUTED, cache_write, draw_footer_bar, font, wrap
 
 # Bump whenever render_department_card_image's drawing changes -- the
 # cache key below is keyed off real field values, not just this
 # version, so an unbumped version here would keep serving an already-
 # cached (and now stale) image for the same answers forever.
-_TEMPLATE_VERSION = "v3"
+_TEMPLATE_VERSION = "v5"
+
+_ICON_BG = (252, 225, 225)
+_ICON_FG = BRAND_RED
+
+
+def _draw_doc_icon(draw: ImageDraw.ImageDraw, x0: int, y0: int, size: int) -> None:
+    cx, cy = x0 + size / 2, y0 + size / 2
+    s = size
+    w = max(2, int(s * 0.08))
+    doc_w, doc_h = s * 0.42, s * 0.56
+    dx0, dy0 = cx - doc_w / 2, cy - doc_h / 2
+    fold = doc_w * 0.3
+    draw.polygon(
+        [(dx0, dy0), (dx0 + doc_w - fold, dy0), (dx0 + doc_w, dy0 + fold),
+         (dx0 + doc_w, dy0 + doc_h), (dx0, dy0 + doc_h)],
+        outline=_ICON_FG, width=w,
+    )
+    for i in range(3):
+        ly = dy0 + doc_h * 0.45 + i * doc_h * 0.18
+        draw.line([(dx0 + doc_w * 0.18, ly), (dx0 + doc_w * 0.82, ly)], fill=_ICON_FG, width=max(2, w - 1))
+
+
+def _draw_person_icon(draw: ImageDraw.ImageDraw, x0: int, y0: int, size: int) -> None:
+    cx, cy = x0 + size / 2, y0 + size / 2
+    s = size
+    head_r = s * 0.16
+    draw.ellipse([cx - head_r, cy - s * 0.26, cx + head_r, cy - s * 0.26 + head_r * 2], outline=_ICON_FG, width=max(2, int(s * 0.08)))
+    body_w = s * 0.46
+    draw.arc([cx - body_w / 2, cy - s * 0.02, cx + body_w / 2, cy + s * 0.5], start=185, end=355, fill=_ICON_FG, width=max(2, int(s * 0.08)))
+
+
+def _draw_people_icon(draw: ImageDraw.ImageDraw, x0: int, y0: int, size: int) -> None:
+    cx, cy = x0 + size / 2, y0 + size / 2
+    s = size
+    w = max(2, int(s * 0.07))
+    for dx in (-s * 0.14, s * 0.14):
+        head_r = s * 0.13
+        draw.ellipse([cx + dx - head_r, cy - s * 0.24, cx + dx + head_r, cy - s * 0.24 + head_r * 2], outline=_ICON_FG, width=w)
+        body_w = s * 0.3
+        draw.arc([cx + dx - body_w / 2, cy, cx + dx + body_w / 2, cy + s * 0.44], start=185, end=355, fill=_ICON_FG, width=w)
+
+
+def _draw_pin_icon(draw: ImageDraw.ImageDraw, x0: int, y0: int, size: int) -> None:
+    cx, cy = x0 + size / 2, y0 + size / 2
+    s = size
+    r = s * 0.22
+    top = cy - s * 0.26
+    draw.ellipse([cx - r, top - r, cx + r, top + r], outline=_ICON_FG, width=max(2, int(s * 0.08)))
+    tip_y = cy + s * 0.32
+    draw.line([(cx - r * 0.55, top + r * 0.5), (cx, tip_y)], fill=_ICON_FG, width=max(2, int(s * 0.08)))
+    draw.line([(cx + r * 0.55, top + r * 0.5), (cx, tip_y)], fill=_ICON_FG, width=max(2, int(s * 0.08)))
+
+
+def _draw_clock_icon(draw: ImageDraw.ImageDraw, x0: int, y0: int, size: int) -> None:
+    cx, cy = x0 + size / 2, y0 + size / 2
+    s = size
+    r = s * 0.3
+    w = max(2, int(s * 0.08))
+    draw.ellipse([cx - r, cy - r, cx + r, cy + r], outline=_ICON_FG, width=w)
+    draw.line([(cx, cy), (cx, cy - r * 0.6)], fill=_ICON_FG, width=w)
+    draw.line([(cx, cy), (cx + r * 0.45, cy + r * 0.2)], fill=_ICON_FG, width=w)
+
+
+_FIELD_ICONS = [_draw_doc_icon, _draw_person_icon, _draw_people_icon, _draw_pin_icon, _draw_clock_icon]
 
 
 def render_department_card_image(fields: list[tuple[str, str]]) -> bytes:
     """fields: [(label, value), ...] in display order."""
     width = 1200
     pad = 56
-    header_h = 56
     title_h = 56
     gap = 24
     row_gap = 28
     footer_h = 10
+    icon_size = 40
+    icon_gap = 20
 
     measure_img = Image.new("RGB", (10, 10))
     measure_draw = ImageDraw.Draw(measure_img)
-    label_font = font(True, 20)
-    value_font = font(False, 22)
-    label_h = 30
-    value_line_h = 28
+    label_font = font(True, 26)
+    value_font = font(False, 28)
+    label_h = 36
+    value_line_h = 36
 
     box_pad = 28
-    inner_w = width - pad * 2 - box_pad * 2
+    text_x0 = box_pad + icon_size + icon_gap
+    inner_w = width - pad * 2 - box_pad - text_x0
 
     row_heights = []
     value_lines_per_row = []
@@ -54,40 +121,41 @@ def render_department_card_image(fields: list[tuple[str, str]]) -> bytes:
         raw_lines = (value or "not set").split("\n")
         lines = [wrapped for raw in raw_lines for wrapped in (wrap(measure_draw, raw, value_font, inner_w) or [""])]
         value_lines_per_row.append(lines)
-        row_heights.append(label_h + len(lines) * value_line_h)
+        row_heights.append(max(icon_size, label_h + len(lines) * value_line_h))
 
     box_h = box_pad * 2 + sum(row_heights) + row_gap * (len(fields) - 1)
-    height = pad + header_h + title_h + gap + box_h + pad + footer_h
+    height = pad + title_h + gap + box_h + pad + footer_h
 
     img = Image.new("RGB", (width, height), BG)
     draw = ImageDraw.Draw(img)
 
-    # Left-aligned, above the title -- not the top-right corner, which
-    # is where Slack draws its own expand/overflow icons over every
-    # image block (confirmed live: they visibly collided with a
-    # top-right badge here).
-    badge_text = "DEPARTMENT CONTEXT"
-    badge_font = font(True, 16)
-    badge_tw = draw.textlength(badge_text, font=badge_font)
-    badge_w = badge_tw + 56
-    badge_x0, badge_y0 = pad, pad
-    draw.rounded_rectangle([badge_x0, badge_y0, badge_x0 + badge_w, badge_y0 + 40], radius=20, outline=CARD_BORDER, width=2)
-    dot_cy = badge_y0 + 20
-    draw.ellipse([badge_x0 + 20, dot_cy - 4, badge_x0 + 28, dot_cy + 4], fill=INK)
-    draw.text((badge_x0 + 36, badge_y0 + 11), badge_text, font=badge_font, fill=INK)
-
-    y = pad + header_h
-    draw.text((pad, y), "Department context", font=font(True, 40), fill=INK)
+    # No separate badge here -- the title itself already says
+    # "Department context", so a badge repeating the same words was
+    # pure duplication, not a real step indicator like the other cards'
+    # "STEP 3 · UPLOAD" badges. The red accent word instead matches the
+    # "Select your modules" template's title styling.
+    y = pad
+    title_font = font(True, 40)
+    prefix = "Department "
+    draw.text((pad, y), prefix, font=title_font, fill=INK)
+    draw.text((pad + draw.textlength(prefix, font=title_font), y), "context", font=title_font, fill=BRAND_RED)
     y += title_h + gap
 
     draw.rounded_rectangle([pad, y, width - pad, y + box_h], radius=14, fill=CARD_BG, outline=CARD_BORDER, width=2)
     fy = y + box_pad
     for i, (label, _value) in enumerate(fields):
-        draw.text((pad + box_pad, fy), label, font=label_font, fill=INK)
-        fy += label_h
+        icon_x, icon_y = pad + box_pad, fy
+        draw.rounded_rectangle([icon_x, icon_y, icon_x + icon_size, icon_y + icon_size], radius=10, fill=_ICON_BG)
+        _FIELD_ICONS[i % len(_FIELD_ICONS)](draw, icon_x, icon_y, icon_size)
+
+        ty = fy
+        draw.text((pad + text_x0, ty), label, font=label_font, fill=INK)
+        ty += label_h
         for line in value_lines_per_row[i]:
-            draw.text((pad + box_pad, fy), line, font=value_font, fill=MUTED)
-            fy += value_line_h
+            draw.text((pad + text_x0, ty), line, font=value_font, fill=MUTED)
+            ty += value_line_h
+
+        fy += row_heights[i]
         if i < len(fields) - 1:
             fy += row_gap
 
