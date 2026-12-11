@@ -41,7 +41,7 @@ class Command(BaseCommand):
 
         # Both the real Command Center channel and the paywall/pricing
         # channel use cached, fixed names (testmyplan-command-center /
-        # testmyplan-get-started) -- either one left merely archived
+        # testmyplan-pricing) -- either one left merely archived
         # blocks that exact name forever, so a later reinstall's
         # conversations.create would hit "name_taken".
         channel_ids = {

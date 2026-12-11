@@ -2,7 +2,7 @@
 Locked pricing screen shown instead of the real Command Center, for a
 brand-new workspace that hasn't paid yet (sir's call, confirmed design):
 after the 2 "Allow" screens, the installer lands in a dedicated
-#testmyplan-get-started channel showing the same 4 plans as the public
+#testmyplan-pricing channel showing the same 4 plans as the public
 pricing page, picks one (and a module, for Essentials/Single drill),
 and is sent to Stripe Checkout in the browser. Once billing/webhooks.py
 confirms payment, cards/onboarding_v2.py's real onboarding runs for the
@@ -19,7 +19,7 @@ from .slack_client import SlackApiError, _call, post_card_to_channel
 
 logger = logging.getLogger(__name__)
 
-PAYWALL_CHANNEL_NAME = "testmyplan-get-started"
+PAYWALL_CHANNEL_NAME = "testmyplan-pricing"
 
 _MODULE_LABELS = {m["id"]: m["m"] for m in MODULE_ADMINS}
 

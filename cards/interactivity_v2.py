@@ -244,7 +244,7 @@ def handle_block_action_v2(payload: dict) -> None:
                             "type": "section",
                             "text": {
                                 "type": "mrkdwn",
-                                "text": ":lock: *This screen is locked.*\nPick a plan in #testmyplan-get-started to unlock it.",
+                                "text": ":lock: *This screen is locked.*\nPick a plan in #testmyplan-pricing to unlock it.",
                             },
                         },
                     ]

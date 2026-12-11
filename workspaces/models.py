@@ -46,7 +46,7 @@ class Workspace(me.Document):
 
     # Paywall (sir's call, confirmed): a brand-new workspace no longer
     # gets the real Command Center for free -- it gets a locked
-    # #testmyplan-get-started channel with pricing instead (see
+    # #testmyplan-pricing channel with pricing instead (see
     # cards/paywall_v2.py), and only unlocks once Stripe confirms payment
     # (billing/webhooks.py). An already-onboarded workspace from before
     # this existed has `paid` left False with `entitled_modules` empty,
