@@ -33,11 +33,6 @@ class ExercisesConfig(AppConfig):
             # the Mongo connection) has finished setting up.
             from cards.role_reminders_v2 import check_backup_timeout_activation, check_role_reminders, check_leavers
             from cards.ai_drill_v2 import check_scheduled_ai_runs, escalate_overdue_ai_decisions
-            from cards.generated_asset_storage import cleanup_old_generated_assets
-
-            import datetime
-
-            last_asset_cleanup_date = None
 
             while True:
                 time.sleep(CHECK_INTERVAL_SECONDS)
@@ -75,17 +70,5 @@ class ExercisesConfig(AppConfig):
                         logger.info("Fired %d scheduled AI scenario run(s)", ai_fired)
                 except Exception:
                     logger.exception("Scheduled AI run check failed")
-
-                # Once per day only -- a storage safety net, not something
-                # that needs the same 60s cadence as the checks above.
-                today = datetime.date.today()
-                if last_asset_cleanup_date != today:
-                    try:
-                        deleted_count = cleanup_old_generated_assets()
-                        if deleted_count:
-                            logger.info("Deleted %d old generated card image(s)", deleted_count)
-                    except Exception:
-                        logger.exception("Generated asset cleanup failed")
-                    last_asset_cleanup_date = today
 
         threading.Thread(target=_loop, daemon=True, name="drill-escalation-checker").start()
