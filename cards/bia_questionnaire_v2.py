@@ -392,8 +392,33 @@ def _text_block(block_id: str, label: str, initial: str = "", multiline: bool = 
 # ---------- step 1: context ----------
 
 
+def _signup_context_defaults(team_id: str) -> dict:
+    """Pre-fills this modal from Organization Details (answered on the
+    website signup form, cards/models_v2.py's OrgProfile) instead of
+    leaving every field blank -- there's only one department per
+    workspace right now, so the org's own signup answers double as a
+    reasonable starting point for its "department". The admin can still
+    edit/clear anything before saving; this only fills gaps, it never
+    overrides an answer they already gave here."""
+    from .models_v2 import OrgProfile
+
+    profile = OrgProfile.objects(team_id=team_id).first() if team_id else None
+    if not profile:
+        return {}
+
+    purpose_bits = [b for b in (profile.industry, profile.sub_industry) if b]
+    dept_purpose = f"{profile.org_name or 'The organization'} operates in {' / '.join(purpose_bits)}." if purpose_bits else ""
+
+    return {
+        "dept_purpose": dept_purpose,
+        "headcount": profile.company_size or "",
+        "sites": "\n".join(profile.regions or []),
+    }
+
+
 def open_context_modal(trigger_id: str, q, bot_token: str, channel_id: str = "", message_ts: str = "") -> None:
-    ctx = q.context or {}
+    defaults = _signup_context_defaults(q.team_id)
+    ctx = {**defaults, **(q.context or {})}
     view = {
         "type": "modal",
         "callback_id": CALLBACK_ID_CONTEXT,
