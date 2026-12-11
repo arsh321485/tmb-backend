@@ -225,22 +225,33 @@ def handle_block_action_v2(payload: dict) -> None:
             from django.conf import settings
 
             from .admin_welcome_card_image import get_locked_admin_welcome_card_image_url
+            from .nav_v2 import with_nav_bar_v2
 
             image_url = get_locked_admin_welcome_card_image_url(settings.BACKEND_URL, "there")
-            locked_card = {
-                "blocks": [
-                    {"type": "image", "image_url": image_url, "alt_text": "Locked"},
-                    {
-                        "type": "section",
-                        "text": {
-                            "type": "mrkdwn",
-                            "text": ":lock: *This screen is locked.*\nPick a plan in #testmyplan-get-started to unlock it.",
+            locked_card = with_nav_bar_v2(
+                {
+                    "blocks": [
+                        {"type": "image", "image_url": image_url, "alt_text": "Locked"},
+                        {
+                            "type": "section",
+                            "text": {
+                                "type": "mrkdwn",
+                                "text": ":lock: *This screen is locked.*\nPick a plan in #testmyplan-get-started to unlock it.",
+                            },
                         },
-                    },
-                ]
-            }
-            if response_url:
-                _replace_message(response_url, locked_card, bot_token, top_channel_id, top_message_ts)
+                    ]
+                },
+                "locked",
+            )
+            # Keeps the nav bar's "Welcome" tab (v2_nav_jump__welcome,
+            # never gated) clickable on this locked card itself --
+            # without it, this message is a dead end: once it overwrites
+            # the Welcome message in place (chat.update, same ts), there
+            # would be no button left anywhere to get back to the real
+            # Welcome card, even after paying. Confirmed live: a
+            # workspace that clicked a locked tab before paying stayed
+            # stuck on this screen forever after payment too.
+            _replace_message(response_url, locked_card, bot_token, top_channel_id, top_message_ts)
             return
 
     if action_id.startswith("v2_paywall_module_"):
