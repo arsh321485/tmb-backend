@@ -183,6 +183,36 @@ def _redraw_bia_upload(response_url: str, slack_team_id: str, channel_id: str = 
         persistence_v2.save_bia_upload_card_location(slack_team_id, channel_id, message_ts)
 
 
+def _advance_to_threat_profile(response_url: str, bot_token: str, slack_team_id: str, channel_id: str = "", message_ts: str = "") -> None:
+    # Posts Threat Profile as a NEW message instead of editing this one
+    # in place -- sir's call: editing in place keeps the viewer's scroll
+    # position wherever they clicked (often partway down a long card), a
+    # real Slack client behavior the API can't override. A new message
+    # pulls Slack's scroll down to it, landing at its own top instead.
+    # Falls back to the old in-place edit if the repost itself fails.
+    from . import threat_profile_review_v2
+
+    try:
+        from .slack_client import SlackApiError, _call
+
+        review_card = with_nav_bar_v2(threat_profile_review_v2.build_review_card(slack_team_id), "threat_review")
+        new_msg = _call("chat.postMessage", bot_token, channel=channel_id, **review_card)
+        new_ts = new_msg.get("ts", "")
+        if not new_ts:
+            raise SlackApiError("no ts returned")
+        if message_ts:
+            _call("chat.delete", bot_token, channel=channel_id, ts=message_ts)
+    except SlackApiError:
+        logger.exception("Couldn't repost Threat Profile as a new message for team %s -- falling back to in-place edit", slack_team_id)
+        _replace_message(
+            response_url,
+            with_nav_bar_v2(threat_profile_review_v2.build_review_card(slack_team_id), "threat_review"),
+            bot_token=bot_token,
+            channel_id=channel_id,
+            message_ts=message_ts,
+        )
+
+
 def _redraw_teams(response_url: str, bot_token: str, state: dict, slack_team_id: str = "", channel_id: str = "", message_ts: str = "") -> None:
     people = get_workspace_people(bot_token)
     _replace_message(
@@ -936,10 +966,12 @@ def handle_block_action_v2(payload: dict) -> None:
 
     # "Continue" on Admins -- advances to Upload & Analysis (BIA/BCP upload).
     if action_id == "v2_admins_done":
-        from .bia_upload_v2_data import build_bia_question_card, _latest_plan
+        from .bia_upload_v2_data import build_bia_optional_card, build_bia_question_card, should_ask_bia_optional, _latest_plan
 
         if slack_team_id and _latest_plan(slack_team_id) is not None:
             _redraw_bia_upload(response_url, slack_team_id, top_channel_id, top_message_ts, current_user_id, bot_token)
+        elif slack_team_id and should_ask_bia_optional(slack_team_id):
+            _replace_message(response_url, with_nav_bar_v2(build_bia_optional_card(), "bia_upload"))
         else:
             _replace_message(response_url, with_nav_bar_v2(build_bia_question_card(), "bia_upload"))
             if slack_team_id and top_channel_id and top_message_ts:
@@ -952,10 +984,12 @@ def handle_block_action_v2(payload: dict) -> None:
     # uploading it -- skip straight to the status screen instead of
     # asking again.
     if action_id == "v2_nav_jump__bia_upload":
-        from .bia_upload_v2_data import build_bia_question_card, _latest_plan
+        from .bia_upload_v2_data import build_bia_optional_card, build_bia_question_card, should_ask_bia_optional, _latest_plan
 
         if slack_team_id and _latest_plan(slack_team_id) is not None:
             _redraw_bia_upload(response_url, slack_team_id, top_channel_id, top_message_ts, current_user_id, bot_token)
+        elif slack_team_id and should_ask_bia_optional(slack_team_id):
+            _replace_message(response_url, with_nav_bar_v2(build_bia_optional_card(), "bia_upload"))
         else:
             # Save the location here too (not just once a plan exists) so
             # a draft generated from the "No BCP" branch, which starts
@@ -1175,37 +1209,23 @@ def handle_block_action_v2(payload: dict) -> None:
         if plan is not None and plan.resilience_map_status != "approved":
             plan.resilience_map_status = "approved"
             plan.save()
-        # Nav order is Upload & Analysis -> Threat Profile -> Teams, so
-        # Approve continues to Threat Profile next.
-        #
-        # Posts Threat Profile as a NEW message instead of editing this
-        # one in place -- sir's call: editing in place keeps the
-        # viewer's scroll position wherever they clicked (often partway
-        # down a long card), a real Slack client behavior the API can't
-        # override. A new message pulls Slack's scroll down to it,
-        # landing at its own top instead. Falls back to the old
-        # in-place edit if the repost itself fails for any reason.
-        from . import threat_profile_review_v2
+        _advance_to_threat_profile(response_url, bot_token, slack_team_id, top_channel_id, top_message_ts)
+        return
 
-        try:
-            from .slack_client import SlackApiError, _call
+    if action_id == "v2_bia_optional_yes":
+        from .bia_upload_v2_data import build_bia_question_card
 
-            review_card = with_nav_bar_v2(threat_profile_review_v2.build_review_card(slack_team_id), "threat_review")
-            new_msg = _call("chat.postMessage", bot_token, channel=top_channel_id, **review_card)
-            new_ts = new_msg.get("ts", "")
-            if not new_ts:
-                raise SlackApiError("no ts returned")
-            if top_message_ts:
-                _call("chat.delete", bot_token, channel=top_channel_id, ts=top_message_ts)
-        except SlackApiError:
-            logger.exception("Couldn't repost Threat Profile as a new message for team %s -- falling back to in-place edit", slack_team_id)
-            _replace_message(
-                response_url,
-                with_nav_bar_v2(threat_profile_review_v2.build_review_card(slack_team_id), "threat_review"),
-                bot_token=bot_token,
-                channel_id=top_channel_id,
-                message_ts=top_message_ts,
-            )
+        _replace_message(response_url, with_nav_bar_v2(build_bia_question_card(), "bia_upload"))
+        if slack_team_id and top_channel_id and top_message_ts:
+            persistence_v2.save_bia_upload_card_location(slack_team_id, top_channel_id, top_message_ts)
+        return
+
+    if action_id == "v2_bia_optional_no":
+        # No plan exists in this branch (that's exactly why the optional
+        # question was asked instead of the mandatory upload flow) --
+        # skip straight to Threat Profile, same destination "Approve"
+        # goes to, just with nothing to mark approved first.
+        _advance_to_threat_profile(response_url, bot_token, slack_team_id, top_channel_id, top_message_ts)
         return
 
     if action_id == "v2_nav_jump__teams":

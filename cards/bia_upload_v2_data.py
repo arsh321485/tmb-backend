@@ -85,6 +85,49 @@ def _dm_redirect_url(team_id: str, user_id: str = "", bot_token: str = "") -> st
     return f"https://slack.com/app_redirect?app={settings.SLACK_APP_ID}&team={team_id}"
 
 
+def should_ask_bia_optional(team_id: str) -> bool:
+    """BCP stays mandatory -- this is only True for a paid, module-
+    restricted workspace that picked Cybersecurity/Privacy but NOT
+    Business Continuity, where upload is optional rather than required."""
+    if not team_id:
+        return False
+    from workspaces.models import Workspace
+
+    ws = Workspace.objects(team_id=team_id).first()
+    if not ws or not ws.paid or not ws.entitled_modules:
+        return False
+    return "bc" not in ws.entitled_modules
+
+
+def build_bia_optional_card() -> dict:
+    """Shown instead of build_bia_question_card() for workspaces where
+    BIA/BCP isn't mandatory (see should_ask_bia_optional) -- lets them
+    skip straight to Threat Profile instead of being forced through the
+    upload flow."""
+    return {
+        "blocks": [
+            HEADER,
+            {
+                "type": "section",
+                "text": {
+                    "type": "mrkdwn",
+                    "text": (
+                        ":open_file_folder: *Do you want to apply BIA/BCP analysis to this module?*\n"
+                        "This isn't required for your plan — you can skip it and go straight to your Threat Profile instead."
+                    ),
+                },
+            },
+            {
+                "type": "actions",
+                "elements": [
+                    {"type": "button", "text": {"type": "plain_text", "text": ":white_check_mark: Yes, apply it", "emoji": True}, "action_id": "v2_bia_optional_yes", "style": "primary"},
+                    {"type": "button", "text": {"type": "plain_text", "text": "No, skip this", "emoji": True}, "action_id": "v2_bia_optional_no"},
+                ],
+            },
+        ]
+    }
+
+
 def build_bia_question_card() -> dict:
     """First thing shown on this step, before any upload instructions
     (flowchart's "BCP/BIA available?" decision) -- Yes leads to the
