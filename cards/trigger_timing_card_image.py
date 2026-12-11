@@ -15,7 +15,7 @@ import io
 
 from PIL import Image, ImageDraw
 
-from .card_image_common import GENERATED_DIR, draw_footer_bar, font, wrap
+from .card_image_common import GENERATED_DIR, cache_write, draw_footer_bar, font, wrap
 
 # Bump this whenever render_trigger_timing_card_image's drawing
 # changes -- see get_trigger_timing_card_image_url's cache-key
@@ -154,5 +154,5 @@ def get_trigger_timing_card_image_url(backend_url: str, breadcrumb_text: str, tr
     filename = f"triggertiming_{key}.png"
     path = GENERATED_DIR / filename
     if not path.exists():
-        path.write_bytes(render_trigger_timing_card_image(breadcrumb_text, training_mode))
+        cache_write(path, render_trigger_timing_card_image(breadcrumb_text, training_mode))
     return f"{backend_url}/assets/generated/{filename}"

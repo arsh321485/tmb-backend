@@ -18,7 +18,7 @@ import math
 from PIL import Image, ImageDraw
 
 from .card_image_common import (
-    BG, CARD_BG, CARD_BORDER, GENERATED_DIR, INK, MUTED, PURPLE, TEAL, TEAL_BG,
+    BG, CARD_BG, CARD_BORDER, GENERATED_DIR, cache_write, INK, MUTED, PURPLE, TEAL, TEAL_BG,
     draw_footer_bar, font, wrap,
 )
 
@@ -93,7 +93,7 @@ def get_team_roles_card_image_url(backend_url: str, team_name: str, role_rows: l
     path = GENERATED_DIR / filename
     if not path.exists():
         data = render_team_roles_card_image(team_name, role_rows, page, total_pages)
-        path.write_bytes(data)
+        cache_write(path, data)
     return f"{backend_url}/assets/generated/{filename}"
 
 

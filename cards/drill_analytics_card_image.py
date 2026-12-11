@@ -15,7 +15,7 @@ import io
 from PIL import Image, ImageDraw
 
 from .card_image_common import (
-    BG, BRAND_RED, CARD_BG, CARD_BORDER, GENERATED_DIR, INK, MUTED, TEAL,
+    BG, BRAND_RED, CARD_BG, CARD_BORDER, GENERATED_DIR, cache_write, INK, MUTED, TEAL,
     draw_footer_bar, font, wrap,
 )
 
@@ -387,7 +387,7 @@ def get_overview_image_url(backend_url: str, data: dict) -> str:
     filename = f"drilloverview_{key}.png"
     path = GENERATED_DIR / filename
     if not path.exists():
-        path.write_bytes(render_overview_image(data))
+        cache_write(path, render_overview_image(data))
     return f"{backend_url}/assets/generated/{filename}"
 
 
@@ -398,5 +398,5 @@ def get_team_breakdown_image_url(backend_url: str, data: dict) -> str:
     filename = f"drillteams_{key}.png"
     path = GENERATED_DIR / filename
     if not path.exists():
-        path.write_bytes(render_team_breakdown_image(data))
+        cache_write(path, render_team_breakdown_image(data))
     return f"{backend_url}/assets/generated/{filename}"

@@ -20,7 +20,7 @@ import re
 from PIL import Image, ImageDraw
 
 from .card_image_common import (
-    BG, CARD_BG, CARD_BORDER, GENERATED_DIR, INK, MUTED,
+    BG, CARD_BG, CARD_BORDER, GENERATED_DIR, cache_write, INK, MUTED,
     draw_footer_bar, font, wrap,
 )
 
@@ -244,5 +244,5 @@ def get_bia_services_card_image_url(
     filename_out = f"biasvc_{key}.png"
     path = GENERATED_DIR / filename_out
     if not path.exists():
-        path.write_bytes(render_bia_services_card_image(filename, found_text, rows, overflow_count, status_note, is_ai_draft, start_number))
+        cache_write(path, render_bia_services_card_image(filename, found_text, rows, overflow_count, status_note, is_ai_draft, start_number))
     return f"{backend_url}/assets/generated/{filename_out}"

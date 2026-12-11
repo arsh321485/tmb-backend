@@ -22,7 +22,7 @@ import io
 from PIL import Image, ImageDraw
 
 from .card_image_common import (
-    BG, BRAND_RED, CARD_BORDER, GENERATED_DIR, INK, MUTED,
+    BG, BRAND_RED, CARD_BORDER, GENERATED_DIR, cache_write, INK, MUTED,
     draw_footer_bar, font, wrap,
 )
 
@@ -150,5 +150,5 @@ def get_upload_status_card_image_url(backend_url: str) -> str:
     filename = f"uploadstatus_{key}.png"
     path = GENERATED_DIR / filename
     if not path.exists():
-        path.write_bytes(render_upload_status_card_image())
+        cache_write(path, render_upload_status_card_image())
     return f"{backend_url}/assets/generated/{filename}"

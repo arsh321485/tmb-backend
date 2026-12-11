@@ -13,7 +13,7 @@ import io
 from PIL import Image, ImageDraw
 
 from .card_image_common import (
-    BG, BRAND_RED, CARD_BG, CARD_BORDER, GENERATED_DIR, INK, MUTED, TEAL, TEAL_BG,
+    BG, BRAND_RED, CARD_BG, CARD_BORDER, GENERATED_DIR, cache_write, INK, MUTED, TEAL, TEAL_BG,
     draw_footer_bar, font, wrap,
 )
 
@@ -110,5 +110,5 @@ def get_decision_confirm_card_image_url(backend_url: str, letter: str, option_te
     path = GENERATED_DIR / filename
     if not path.exists():
         data = render_decision_confirm_card_image(letter, option_text, role, time_to_decide, next_text)
-        path.write_bytes(data)
+        cache_write(path, data)
     return f"{backend_url}/assets/generated/{filename}"

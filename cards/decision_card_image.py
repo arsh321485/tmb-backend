@@ -21,7 +21,7 @@ import io
 from PIL import Image, ImageDraw
 
 from .card_image_common import (
-    BRAND_RED, BRAND_YELLOW, GENERATED_DIR, draw_footer_bar, font, wrap,
+    BRAND_RED, BRAND_YELLOW, GENERATED_DIR, cache_write, draw_footer_bar, font, wrap,
 )
 
 # Bump this whenever render_decision_card_image's drawing changes --
@@ -156,5 +156,5 @@ def get_decision_card_image_url(
     path = GENERATED_DIR / filename
     if not path.exists():
         data = render_decision_card_image(phases, active_phase, decision_number, total_decisions, inject_message, decision_question, options, badge_text)
-        path.write_bytes(data)
+        cache_write(path, data)
     return f"{backend_url}/assets/generated/{filename}"

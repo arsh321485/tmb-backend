@@ -16,7 +16,7 @@ import io
 from PIL import Image, ImageDraw
 
 from .card_image_common import (
-    BG, BRAND_RED, CARD_BG, CARD_BORDER, GENERATED_DIR, INK, MUTED,
+    BG, BRAND_RED, CARD_BG, CARD_BORDER, GENERATED_DIR, cache_write, INK, MUTED,
     draw_footer_bar, font, wrap,
 )
 
@@ -166,5 +166,5 @@ def get_trigger_training_card_image_url(backend_url: str, breadcrumb_text: str) 
     filename = f"triggertraining_{key}.png"
     path = GENERATED_DIR / filename
     if not path.exists():
-        path.write_bytes(render_trigger_training_card_image(breadcrumb_text))
+        cache_write(path, render_trigger_training_card_image(breadcrumb_text))
     return f"{backend_url}/assets/generated/{filename}"

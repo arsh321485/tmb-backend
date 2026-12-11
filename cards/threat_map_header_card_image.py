@@ -17,7 +17,7 @@ import io
 from PIL import Image, ImageDraw
 
 from .card_image_common import (
-    BG, BRAND_RED, CARD_BG, CARD_BORDER, GENERATED_DIR, INK, MUTED,
+    BG, BRAND_RED, CARD_BG, CARD_BORDER, GENERATED_DIR, cache_write, INK, MUTED,
     draw_footer_bar, font, wrap,
 )
 
@@ -210,5 +210,5 @@ def get_threat_map_header_image_url(
     filename = f"threatmaphdr_{key}.png"
     path = GENERATED_DIR / filename
     if not path.exists():
-        path.write_bytes(render_threat_map_header_image(total_kept, counts, sector, region_text, regulation_text, module_summary))
+        cache_write(path, render_threat_map_header_image(total_kept, counts, sector, region_text, regulation_text, module_summary))
     return f"{backend_url}/assets/generated/{filename}"

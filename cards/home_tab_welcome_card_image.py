@@ -12,7 +12,7 @@ import io
 from PIL import Image, ImageDraw
 
 from .card_image_common import (
-    BG, BRAND_BLACK, BRAND_RED, CARD_BG, CARD_BORDER, GENERATED_DIR, MUTED, TEAL, TEAL_BG,
+    BG, BRAND_BLACK, BRAND_RED, CARD_BG, CARD_BORDER, GENERATED_DIR, cache_write, MUTED, TEAL, TEAL_BG,
     draw_footer_bar, font, wrap,
 )
 
@@ -140,5 +140,5 @@ def get_home_tab_welcome_card_image_url(backend_url: str) -> str:
     path = GENERATED_DIR / filename
     if not path.exists():
         data = render_home_tab_welcome_card_image()
-        path.write_bytes(data)
+        cache_write(path, data)
     return f"{backend_url}/assets/generated/{filename}"

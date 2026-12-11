@@ -26,7 +26,7 @@ import io
 from PIL import Image, ImageDraw
 
 from .card_image_common import (
-    BG, BRAND_RED, CARD_BG, CARD_BORDER, GENERATED_DIR, INK, MUTED, TEAL,
+    BG, BRAND_RED, CARD_BG, CARD_BORDER, GENERATED_DIR, cache_write, INK, MUTED, TEAL,
     draw_footer_bar, font, wrap,
 )
 
@@ -221,5 +221,5 @@ def get_scenario_review_image_url(backend_url: str, breadcrumb_parts: list[tuple
     filename = f"scenarioreview_{key}.png"
     path = GENERATED_DIR / filename
     if not path.exists():
-        path.write_bytes(render_scenario_review_image(breadcrumb_parts, approved, injects))
+        cache_write(path, render_scenario_review_image(breadcrumb_parts, approved, injects))
     return f"{backend_url}/assets/generated/{filename}"

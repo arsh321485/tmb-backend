@@ -21,7 +21,7 @@ import re
 from PIL import Image, ImageDraw
 
 from .card_image_common import (
-    BRAND_RED, BRAND_YELLOW, GENERATED_DIR,
+    BRAND_RED, BRAND_YELLOW, GENERATED_DIR, cache_write,
     draw_footer_bar, font,
 )
 
@@ -149,5 +149,5 @@ def get_ack_card_image_url(backend_url: str, sentence_parts: list[tuple[str, boo
     path = GENERATED_DIR / filename
     if not path.exists():
         data = render_ack_card_image(sentence_parts, recipient_name)
-        path.write_bytes(data)
+        cache_write(path, data)
     return f"{backend_url}/assets/generated/{filename}"

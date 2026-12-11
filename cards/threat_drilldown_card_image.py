@@ -23,7 +23,7 @@ import io
 from PIL import Image, ImageDraw
 
 from .card_image_common import (
-    BG, BRAND_RED, GENERATED_DIR, INK, TEAL,
+    BG, BRAND_RED, GENERATED_DIR, cache_write, INK, TEAL,
     draw_footer_bar, font, wrap,
 )
 
@@ -219,7 +219,7 @@ def get_threat_detail_image_url(backend_url: str, threat_label: str, why_text: s
     filename = f"threatdetail_{key}.png"
     path = GENERATED_DIR / filename
     if not path.exists():
-        path.write_bytes(render_threat_detail_image(threat_label, why_text, impact_text, mapped_services, crit))
+        cache_write(path, render_threat_detail_image(threat_label, why_text, impact_text, mapped_services, crit))
     return f"{backend_url}/assets/generated/{filename}"
 
 
@@ -229,5 +229,5 @@ def get_incident_causes_image_url(backend_url: str, incident_name: str, causes: 
     filename = f"incidentcauses_{key}.png"
     path = GENERATED_DIR / filename
     if not path.exists():
-        path.write_bytes(render_incident_causes_image(incident_name, causes))
+        cache_write(path, render_incident_causes_image(incident_name, causes))
     return f"{backend_url}/assets/generated/{filename}"

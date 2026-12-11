@@ -17,7 +17,7 @@ import io
 from PIL import Image, ImageDraw
 
 from .card_image_common import (
-    BG, BRAND_RED, CARD_BG, CARD_BORDER, GENERATED_DIR, INK, MUTED,
+    BG, BRAND_RED, CARD_BG, CARD_BORDER, GENERATED_DIR, cache_write, INK, MUTED,
     draw_footer_bar, font, wrap,
 )
 
@@ -234,5 +234,5 @@ def get_awareness_card_image_url(backend_url: str, incident_name: str, causes: l
     path = GENERATED_DIR / filename
     if not path.exists():
         data = render_awareness_card_image(incident_name, causes)
-        path.write_bytes(data)
+        cache_write(path, data)
     return f"{backend_url}/assets/generated/{filename}"

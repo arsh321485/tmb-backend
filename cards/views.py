@@ -28,8 +28,20 @@ def serve_static_asset(request, filename: str):
     the build. Nothing beyond this folder is exposed.
     """
     path = (STATIC_ASSETS_DIR / filename).resolve()
-    if STATIC_ASSETS_DIR.resolve() not in path.parents or not path.is_file():
+    if STATIC_ASSETS_DIR.resolve() not in path.parents:
         return HttpResponseNotFound()
+    if not path.is_file():
+        # Render's local disk is ephemeral -- wiped on every deploy/
+        # restart. Restore from the persistent Mongo backup (see
+        # generated_asset_storage.py) if we rendered this one before a
+        # restart wiped the local copy, instead of 404ing forever.
+        from .generated_asset_storage import restore_generated_asset
+
+        data = restore_generated_asset(path.name)
+        if data is None:
+            return HttpResponseNotFound()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
     return FileResponse(open(path, "rb"))
 
 

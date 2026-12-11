@@ -15,7 +15,7 @@ import io
 
 from PIL import Image, ImageDraw
 
-from .card_image_common import GENERATED_DIR, draw_footer_bar, font, wrap
+from .card_image_common import GENERATED_DIR, cache_write, draw_footer_bar, font, wrap
 
 # Bump this whenever render_live_status_card_image's drawing changes --
 # see get_live_status_card_image_url's cache-key comment below.
@@ -130,5 +130,5 @@ def get_live_status_card_image_url(
     filename = f"livestatus_{key}.png"
     path = GENERATED_DIR / filename
     if not path.exists():
-        path.write_bytes(render_live_status_card_image(breadcrumb_text, badge_text, title_suffix, subtitle, participants_text, injects_text, scoring_text))
+        cache_write(path, render_live_status_card_image(breadcrumb_text, badge_text, title_suffix, subtitle, participants_text, injects_text, scoring_text))
     return f"{backend_url}/assets/generated/{filename}"

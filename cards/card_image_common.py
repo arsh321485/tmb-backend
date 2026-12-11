@@ -13,6 +13,19 @@ STATIC_ASSETS_DIR = Path(__file__).parent / "static_assets"
 GENERATED_DIR = STATIC_ASSETS_DIR / "generated"
 GENERATED_DIR.mkdir(parents=True, exist_ok=True)
 
+
+def cache_write(path: Path, data: bytes) -> None:
+    """Writes a rendered PNG to local disk (the fast path every card
+    image file already used directly) AND backs it up in MongoDB via
+    generated_asset_storage -- see that module's docstring for why: the
+    local disk alone isn't enough once Render's filesystem gets wiped
+    on a deploy/restart. Imported lazily (not at module load) so this
+    file never touches Mongo before Django's app registry is ready."""
+    path.write_bytes(data)
+    from .generated_asset_storage import store_generated_asset
+
+    store_generated_asset(path.name, data)
+
 _FONT_DIR = Path(__file__).parent / "static_assets" / "fonts"
 _REGULAR_FONT = "LiberationSans-Regular.ttf"
 _BOLD_FONT = "LiberationSans-Bold.ttf"

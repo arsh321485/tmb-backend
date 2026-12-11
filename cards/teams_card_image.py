@@ -22,7 +22,7 @@ import io
 from PIL import Image, ImageDraw
 
 from .card_image_common import (
-    BG, BRAND_RED, CARD_BORDER, GENERATED_DIR, INK, MUTED,
+    BG, BRAND_RED, CARD_BORDER, GENERATED_DIR, cache_write, INK, MUTED,
     draw_footer_bar, font,
 )
 
@@ -134,5 +134,5 @@ def get_teams_card_image_url(backend_url: str, staffed: int, total: int, members
     filename = f"teams_{key}.png"
     path = GENERATED_DIR / filename
     if not path.exists():
-        path.write_bytes(render_teams_card_image(staffed, total, members_added))
+        cache_write(path, render_teams_card_image(staffed, total, members_added))
     return f"{backend_url}/assets/generated/{filename}"
