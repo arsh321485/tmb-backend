@@ -1041,13 +1041,20 @@ def handle_block_action_v2(payload: dict) -> None:
         _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_activities_card(q), "bia_upload"))
         return
 
-    if action_id in ("v2_bcp_context_open", "v2_bcp_subnav__department"):
+    if action_id == "v2_bcp_context_open":
         from . import bia_questionnaire_v2
 
         trigger_id = payload.get("trigger_id", "")
         q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
         if trigger_id and bot_token:
             bia_questionnaire_v2.open_context_modal(trigger_id, q, bot_token, top_channel_id, top_message_ts)
+        return
+
+    if action_id == "v2_bcp_subnav__department":
+        from . import bia_questionnaire_v2
+
+        q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
+        _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_department_card(q), "bia_upload"))
         return
 
     if action_id == "v2_bcp_subnav__activities":

@@ -234,6 +234,40 @@ def build_bcp_subnav_v2(active: str) -> dict:
     return {"type": "actions", "elements": elements}
 
 
+def build_department_card(q) -> dict:
+    """Inline "Department" tab -- shows what's on file as a plain
+    summary with an Edit button, instead of popping the modal straight
+    open the instant this nav tab is clicked (sir's call: clicking a
+    nav tab should land you on a screen in this same space, not
+    immediately throw a popup at you)."""
+    ctx = q.context or {}
+    blocks = [
+        build_bcp_subnav_v2("department"),
+        {"type": "header", "text": {"type": "plain_text", "text": ":office: Department context", "emoji": True}},
+    ]
+    if not ctx:
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "Not filled in yet."}})
+    else:
+        dept_head = f"<@{ctx['dept_head_user_id']}>" if ctx.get("dept_head_user_id") else (ctx.get("dept_head") or "not set")
+        fields_text = (
+            f"*What does your department do?*\n{ctx.get('dept_purpose') or 'not set'}\n\n"
+            f"*Department head*\n{dept_head}\n\n"
+            f"*Number of staff*\n{ctx.get('headcount') or 'not set'}\n\n"
+            f"*Locations*\n{ctx.get('sites') or 'not set'}\n\n"
+            f"*Busy periods*\n{ctx.get('peak_periods') or 'not set'}"
+        )
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": fields_text}})
+    blocks.append(
+        {
+            "type": "actions",
+            "elements": [
+                {"type": "button", "text": {"type": "plain_text", "text": ":pencil2: Edit", "emoji": True}, "action_id": "v2_bcp_context_open", "style": "primary"},
+            ],
+        }
+    )
+    return {"blocks": blocks}
+
+
 def build_activities_card(q) -> dict:
     lines = []
     for i, a in enumerate(q.activities):
