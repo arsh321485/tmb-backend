@@ -114,20 +114,19 @@ def build_bia_optional_card() -> dict:
     """Shown instead of build_bia_question_card() for workspaces where
     BIA/BCP isn't mandatory (see should_ask_bia_optional) -- lets them
     skip straight to Threat Profile instead of being forced through the
-    upload flow."""
+    upload flow. Rendered as a real image, same template-card approach
+    as build_bia_question_card's "Upload & analyze your BIA / BCP"
+    screen -- entirely static content, so this is one cached image
+    reused for everyone. The Yes/Not yet buttons stay real Slack
+    buttons underneath it."""
+    from django.conf import settings
+
+    from .bia_optional_card_image import get_bia_optional_card_image_url
+
+    image_url = get_bia_optional_card_image_url(settings.BACKEND_URL)
     return {
         "blocks": [
-            HEADER,
-            {
-                "type": "section",
-                "text": {
-                    "type": "mrkdwn",
-                    "text": (
-                        ":open_file_folder: *Do you want to apply BIA/BCP analysis to this module?*\n"
-                        "This isn't required for your plan — you can skip it and go straight to your Threat Profile instead."
-                    ),
-                },
-            },
+            {"type": "image", "image_url": image_url, "alt_text": "Apply BIA / BCP analysis?"},
             {
                 "type": "actions",
                 "elements": [
