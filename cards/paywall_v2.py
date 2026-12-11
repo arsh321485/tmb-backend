@@ -132,10 +132,17 @@ def build_paywall_card(team_id: str, selected_modules: dict | None = None) -> di
     """selected_modules: {plan_key: module_id} for plans that need a pick,
     carried in the message so re-rendering after a select doesn't lose
     the other plans' state."""
+    from django.conf import settings
+
     selected_modules = selected_modules or {}
+    pricing_url = f"{settings.FRONTEND_URL.rstrip('/')}/home/pricing"
     blocks = [
         {"type": "section", "text": {"type": "mrkdwn", "text": ":lock: *One more step -- choose a plan to unlock TestMyPlan*"}},
         {"type": "context", "elements": [{"type": "mrkdwn", "text": "Nothing else in this workspace is set up until payment goes through."}]},
+        {
+            "type": "section",
+            "text": {"type": "mrkdwn", "text": f"Full details on each plan: <{pricing_url}|see the pricing page>."},
+        },
         {"type": "divider"},
     ]
     for i, plan in enumerate(PLAN_CARDS):
