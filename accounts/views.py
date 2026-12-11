@@ -211,7 +211,7 @@ def slack_callback(request):
         # pricing card instead (cards/paywall_v2.py). The real onboarding
         # (cards/onboarding_v2.py::unlock_after_payment) only runs once
         # billing/webhooks.py confirms a real Stripe payment.
-        _send_paywall_card(team_id, bot_token)
+        _send_paywall_card(team_id, bot_token, authed_user_id)
         # Chain straight into the second Slack app's own "Allow" screen --
         # same workspace, no form again. Slack already knows who they are,
         # so this is just one more consent click, not a repeat sign-up.
@@ -254,7 +254,7 @@ def _attach_pending_org_profile(request, team_id: str) -> None:
     pending.delete()
 
 
-def _send_paywall_card(team_id: str, bot_token: str) -> None:
+def _send_paywall_card(team_id: str, bot_token: str, installer_slack_user_id: str | None = None) -> None:
     """
     Replaces the old straight-to-Command-Center onboarding for a
     brand-new workspace: posts the locked pricing card instead (sir's
@@ -266,7 +266,7 @@ def _send_paywall_card(team_id: str, bot_token: str) -> None:
     from cards.slack_client import SlackApiError
 
     try:
-        send_paywall_card(team_id, bot_token)
+        send_paywall_card(team_id, bot_token, installer_slack_user_id)
     except SlackApiError:
         import logging
 

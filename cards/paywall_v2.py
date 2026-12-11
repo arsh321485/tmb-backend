@@ -146,8 +146,13 @@ def build_paywall_card(team_id: str, selected_modules: dict | None = None) -> di
     return {"blocks": blocks[:50]}
 
 
-def send_paywall_card(team_id: str, bot_token: str) -> None:
+def send_paywall_card(team_id: str, bot_token: str, installer_slack_user_id: str | None = None) -> None:
     channel_id = ensure_paywall_channel(team_id, bot_token)
+    if installer_slack_user_id:
+        try:
+            _call("conversations.invite", bot_token, channel=channel_id, users=installer_slack_user_id)
+        except SlackApiError:
+            pass  # already a member, or can't invite -- not fatal
     post_card_to_channel(channel_id, build_paywall_card(team_id), bot_token)
 
 
