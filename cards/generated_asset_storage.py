@@ -11,12 +11,15 @@ us for free: cards/views.py's serve_static_asset restores the file from
 here (and re-writes it to local disk) whenever the local copy is missing.
 """
 
+import datetime
+
 import mongoengine as me
 
 
 class GeneratedAsset(me.Document):
     filename = me.StringField(required=True, unique=True)
     data = me.FileField(required=True)
+    created_at = me.DateTimeField(default=datetime.datetime.utcnow)
 
     meta = {"collection": "generated_assets"}
 
@@ -34,3 +37,20 @@ def restore_generated_asset(filename: str) -> bytes | None:
     if not asset or not asset.data:
         return None
     return asset.data.read()
+
+
+def cleanup_old_generated_assets(max_age_days: int = 365) -> int:
+    """
+    Unbounded growth safety net, not smart cleanup -- this has no way to
+    tell a still-in-use card image from an abandoned one (no team_id is
+    stored per asset), so it only removes genuinely old entries past a
+    generous age, on the assumption that anything this old was from a
+    workspace that's long since moved on or been reset. Returns how many
+    were deleted, so the caller can log it.
+    """
+    cutoff = datetime.datetime.utcnow() - datetime.timedelta(days=max_age_days)
+    old = GeneratedAsset.objects(created_at__lt=cutoff)
+    count = old.count()
+    if count:
+        old.delete()
+    return count
