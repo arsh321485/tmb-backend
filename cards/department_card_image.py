@@ -18,7 +18,11 @@ from PIL import Image, ImageDraw
 from .card_image_common import BG, CARD_BG, CARD_BORDER, GENERATED_DIR, INK, MUTED, cache_write, draw_footer_bar, font, wrap
 
 
-_TEMPLATE_VERSION = "v1"
+# Bump whenever render_department_card_image's drawing changes -- the
+# cache key below is keyed off real field values, not just this
+# version, so an unbumped version here would keep serving an already-
+# cached (and now stale) image for the same answers forever.
+_TEMPLATE_VERSION = "v2"
 
 
 def render_department_card_image(fields: list[tuple[str, str]]) -> bytes:
