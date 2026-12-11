@@ -27,6 +27,31 @@ MODULE_ADMINS = [
 # regardless of which modules they picked.
 TOGGLEABLE_MODULES = ["bc", "cyber", "ot_ics", "privacy"]
 
+# Display names (threats_v2_data.MODULES / threat_map_v2_data's module
+# list use these exact strings) for each toggleable module id.
+MODULE_ID_TO_NAME = {m["id"]: m["m"] for m in MODULE_ADMINS if m["id"] in TOGGLEABLE_MODULES}
+
+
+def entitled_module_names(team_id: str) -> list | None:
+    """Which modules (by display name, e.g. "Cybersecurity") this
+    workspace is actually entitled to show Threat Mapping / Threat
+    Profile / Teams / drill content for -- the same restriction
+    build_admins_card's entitled_modules param already applies to the
+    module TOGGLES, now applied everywhere else too (confirmed this was
+    missing: those screens always showed all 4 modules regardless of
+    plan). None means unrestricted -- unpaid, or onboarded before the
+    paywall existed (entitled_modules defaults to []), same reasoning
+    as build_admins_card's own docstring."""
+    if not team_id:
+        return None
+    from workspaces.models import Workspace
+
+    ws = Workspace.objects(team_id=team_id).first()
+    if not ws or not ws.paid or not ws.entitled_modules:
+        return None
+    names = [MODULE_ID_TO_NAME[mid] for mid in ws.entitled_modules if mid in MODULE_ID_TO_NAME]
+    return names or None
+
 
 def _select_option(value: str, label: str) -> dict:
     return {"text": {"type": "plain_text", "text": label}, "value": value}

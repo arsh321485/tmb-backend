@@ -152,8 +152,9 @@ def read_current_state(message_blocks: list) -> dict:
     }
 
 
-def _add_form_blocks(form: dict, custom: list) -> list:
-    module = form.get("module") or MODULES[0]
+def _add_form_blocks(form: dict, custom: list, modules: list | None = None) -> list:
+    modules = modules or MODULES
+    module = form.get("module") or modules[0]
     threat = form.get("threat")
     crit = form.get("crit")
     # Same as the mockup (flow-cards.jsx line 154): don't offer a threat
@@ -171,7 +172,7 @@ def _add_form_blocks(form: dict, custom: list) -> list:
                 "type": "static_select",
                 "action_id": "v2_threat_add_module_select",
                 "initial_option": _select_option(module),
-                "options": [_select_option(m) for m in MODULES],
+                "options": [_select_option(m) for m in modules],
             },
         },
         {
@@ -256,6 +257,18 @@ def build_org_threats_card(state: dict, profile: dict | None = None, team_id: st
         threats = rank_threats(team_id, base_threats)
         research_context = sector_research_context(team_id)
 
+    from .admins_v2_data import entitled_module_names
+
+    modules = entitled_module_names(team_id) or MODULES
+    # Restricts every count/tab below to the entitled modules too --
+    # otherwise an Essentials/cyber-only workspace would still see
+    # Privacy/BC/OT threats counted into "total kept" even with their
+    # tabs hidden.
+    threats = [t for t in threats if t["module"] in modules]
+    active_module = state.get("active_module")
+    if active_module not in modules:
+        active_module = None
+
     fixed_state = state.get("fixed", {})
     custom = state.get("custom", [])
     form = state.get("form")
@@ -281,7 +294,7 @@ def build_org_threats_card(state: dict, profile: dict | None = None, team_id: st
 
     _module_short = {"Cybersecurity": "Cyber", "Privacy": "Privacy", "Business Continuity": "BC", "OT and ICS": "OT/ICS"}
     module_bits = []
-    for module in MODULES:
+    for module in modules:
         mod_fixed_count = [t for t in threats if t["module"] == module]
         mod_custom_count = [c for c in custom if c["module"] == module]
         mod_kept_count = len([t for t in mod_fixed_count if fixed_state.get(t["key"], t["default_crit"]) != "Dropped"]) + \
@@ -304,14 +317,13 @@ def build_org_threats_card(state: dict, profile: dict | None = None, team_id: st
     # shows until that level has been explicitly clicked -- no
     # auto-selecting "the first one" so the card doesn't dump every level
     # on screen before the admin has actually drilled in.
-    active_module = state.get("active_module")
     module_icon = {"Cybersecurity": ":shield:", "Privacy": ":lock:", "Business Continuity": ":arrows_counterclockwise:", "OT and ICS": ":gear:"}
 
     # Sub-tabs like the Teams card's tier tabs -- one module shown at a
     # time instead of both stacked, each tab labeled with its own kept count.
     blocks.append({"type": "divider"})
     tab_elements = []
-    for module in MODULES:
+    for module in modules:
         mod_fixed = [t for t in threats if t["module"] == module]
         mod_custom = [c for c in custom if c["module"] == module]
         mod_kept = len([t for t in mod_fixed if fixed_state.get(t["key"], t["default_crit"]) != "Dropped"]) + \
@@ -556,6 +568,6 @@ def build_org_threats_card(state: dict, profile: dict | None = None, team_id: st
     blocks.append({"type": "divider"})
 
     if form is not None and not using_dynamic_profile:
-        blocks.extend(_add_form_blocks(form, custom))
+        blocks.extend(_add_form_blocks(form, custom, modules))
 
     return {"blocks": blocks}

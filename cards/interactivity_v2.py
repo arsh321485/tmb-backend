@@ -376,7 +376,7 @@ def handle_block_action_v2(payload: dict) -> None:
             requests.post(
                 "https://slack.com/api/views.open",
                 headers={"Authorization": f"Bearer {bot_token}"},
-                json={"trigger_id": trigger_id, "view": threat_profile_review_v2.build_add_modal_view(top_channel_id, top_message_ts)},
+                json={"trigger_id": trigger_id, "view": threat_profile_review_v2.build_add_modal_view(top_channel_id, top_message_ts, slack_team_id)},
                 timeout=10,
             )
         return

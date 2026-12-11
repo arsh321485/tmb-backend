@@ -103,7 +103,9 @@ def build_review_card(team_id: str, active_module: str = "", active_page: int = 
     approved = profile.status == "approved"
 
     module_icon = {"Business Continuity": ":arrows_counterclockwise:", "Cybersecurity": ":shield:", "Privacy": ":lock:", "OT and ICS": ":gear:"}
-    modules_present = list(ADD_MODULE_CHOICES)
+    from .admins_v2_data import entitled_module_names
+
+    modules_present = entitled_module_names(team_id) or list(ADD_MODULE_CHOICES)
     if active_module not in modules_present:
         active_module = modules_present[0] if modules_present else ""
 
@@ -308,7 +310,10 @@ def build_edit_modal_view(team_id: str, active_module: str, channel_id: str, mes
     }
 
 
-def build_add_modal_view(channel_id: str, message_ts: str) -> dict:
+def build_add_modal_view(channel_id: str, message_ts: str, team_id: str = "") -> dict:
+    from .admins_v2_data import entitled_module_names
+
+    modules = entitled_module_names(team_id) or list(ADD_MODULE_CHOICES)
     return {
         "type": "modal",
         "callback_id": CALLBACK_ID_ADD,
@@ -334,8 +339,8 @@ def build_add_modal_view(channel_id: str, message_ts: str) -> dict:
                 "element": {
                     "type": "static_select",
                     "action_id": "value",
-                    "options": [_select_option(o) for o in ADD_MODULE_CHOICES],
-                    "initial_option": _select_option(ADD_MODULE_CHOICES[0]),
+                    "options": [_select_option(o) for o in modules],
+                    "initial_option": _select_option(modules[0]),
                 },
             },
             {
