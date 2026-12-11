@@ -46,11 +46,14 @@ def stripe_webhook(request):
     return HttpResponse(status=200)
 
 
-def _handle_checkout_completed(session: dict) -> None:
-    metadata = session.get("metadata") or {}
-    team_id = metadata.get("team_id", "")
-    plan_key = metadata.get("plan", "")
-    module = metadata.get("module", "")
+def _handle_checkout_completed(session) -> None:
+    # session and session.metadata are StripeObjects, not real dicts --
+    # .get() is routed through __getattr__ as a dict-key lookup and
+    # raises AttributeError (confirmed live). Use item access instead.
+    metadata = session["metadata"] if "metadata" in session and session["metadata"] else {}
+    team_id = metadata["team_id"] if "team_id" in metadata else ""
+    plan_key = metadata["plan"] if "plan" in metadata else ""
+    module = metadata["module"] if "module" in metadata else ""
 
     if not team_id or not plan_key:
         # Not one of our Slack-initiated paywall sessions (e.g. a test
@@ -78,8 +81,8 @@ def _handle_checkout_completed(session: dict) -> None:
     if plan_key == "ot_addon":
         entitled = sorted(set(workspace.entitled_modules) | set(entitled))
     workspace.entitled_modules = entitled
-    workspace.stripe_customer_id = session.get("customer") or workspace.stripe_customer_id
-    workspace.stripe_subscription_id = session.get("subscription") or workspace.stripe_subscription_id
+    workspace.stripe_customer_id = (session["customer"] if "customer" in session else None) or workspace.stripe_customer_id
+    workspace.stripe_subscription_id = (session["subscription"] if "subscription" in session else None) or workspace.stripe_subscription_id
     workspace.save()
 
     if was_paid:
