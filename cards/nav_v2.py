@@ -9,7 +9,7 @@ ever affect the real, live command-center cards.
 NAV_STEPS_V2 = [
     ("Welcome", "welcome"),
     ("Modules", "admins"),
-    ("Upload & Analysis", "bia_upload"),
+    ("BIA", "bia_upload"),
     ("Threat Profile", "threat_review"),
     ("Teams", "teams"),
     ("Threat Mapping", "org_threats"),
