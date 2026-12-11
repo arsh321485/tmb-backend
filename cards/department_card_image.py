@@ -56,12 +56,16 @@ def render_department_card_image(fields: list[tuple[str, str]]) -> bytes:
     img = Image.new("RGB", (width, height), BG)
     draw = ImageDraw.Draw(img)
 
+    # Left-aligned, above the title -- not the top-right corner, which
+    # is where Slack draws its own expand/overflow icons over every
+    # image block (confirmed live: they visibly collided with a
+    # top-right badge here).
     badge_text = "DEPARTMENT CONTEXT"
     badge_font = font(True, 16)
     badge_tw = draw.textlength(badge_text, font=badge_font)
     badge_w = badge_tw + 56
-    badge_x0, badge_y0 = width - pad - badge_w, pad
-    draw.rounded_rectangle([badge_x0, badge_y0, width - pad, badge_y0 + 40], radius=20, outline=CARD_BORDER, width=2)
+    badge_x0, badge_y0 = pad, pad
+    draw.rounded_rectangle([badge_x0, badge_y0, badge_x0 + badge_w, badge_y0 + 40], radius=20, outline=CARD_BORDER, width=2)
     dot_cy = badge_y0 + 20
     draw.ellipse([badge_x0 + 20, dot_cy - 4, badge_x0 + 28, dot_cy + 4], fill=INK)
     draw.text((badge_x0 + 36, badge_y0 + 11), badge_text, font=badge_font, fill=INK)
