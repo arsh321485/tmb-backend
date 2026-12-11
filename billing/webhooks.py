@@ -87,9 +87,38 @@ def _handle_checkout_completed(session) -> None:
 
     if was_paid:
         # Already unlocked (e.g. Program -> OT add-on, or a renewal) --
-        # entitlement was just updated above, no need to re-run onboarding.
+        # entitlement was just updated above, no need to re-run
+        # onboarding. Still post a fresh Admins card though: confirmed
+        # live that without this, "Open Slack" after paying for the
+        # add-on landed back on the SAME old Admins message, still
+        # showing the pre-upgrade module list until manually refreshed
+        # (clicking a nav tab again) -- same "stale card" problem the
+        # first-time unlock already had to solve.
+        if plan_key == "ot_addon":
+            _post_fresh_admins_card(team_id, workspace)
         return
 
     from cards.onboarding_v2 import unlock_after_payment
 
     unlock_after_payment(team_id, workspace.installed_by_slack_user_id, workspace.bot_token)
+
+
+def _post_fresh_admins_card(team_id: str, workspace) -> None:
+    if not workspace.new_design_preview_channel_id:
+        return
+    try:
+        from cards import persistence_v2
+        from cards.admins_v2_data import build_admins_card
+        from cards.nav_v2 import with_nav_bar_v2
+        from cards.slack_client import post_card_to_channel
+        from cards.slack_members_v2 import get_workspace_people
+
+        state = persistence_v2.load_admins_state(team_id)
+        people = get_workspace_people(workspace.bot_token)
+        card = with_nav_bar_v2(
+            build_admins_card(state, people, workspace.installed_by_slack_user_id, workspace.entitled_modules, team_id),
+            "admins",
+        )
+        post_card_to_channel(workspace.new_design_preview_channel_id, card, workspace.bot_token)
+    except Exception:
+        logger.exception("Failed to post fresh Admins card after add-on purchase for team %s", team_id)
