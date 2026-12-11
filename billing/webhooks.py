@@ -75,11 +75,16 @@ def _handle_checkout_completed(session) -> None:
 
     was_paid = workspace.paid
     workspace.paid = True
-    workspace.plan_key = plan_key
     # OT add-on stacks onto Program's existing entitlement rather than
-    # replacing it.
+    # replacing it -- and isn't a base plan of its own, so plan_key must
+    # stay "program" (confirmed live: this used to overwrite it to
+    # "ot_addon", losing the record that they're still on Program --
+    # e.g. the Admins upgrade button's own "plan_key == program" check
+    # would otherwise stop recognizing them as a Program customer).
     if plan_key == "ot_addon":
         entitled = sorted(set(workspace.entitled_modules) | set(entitled))
+    else:
+        workspace.plan_key = plan_key
     workspace.entitled_modules = entitled
     workspace.stripe_customer_id = (session["customer"] if "customer" in session else None) or workspace.stripe_customer_id
     workspace.stripe_subscription_id = (session["subscription"] if "subscription" in session else None) or workspace.stripe_subscription_id
