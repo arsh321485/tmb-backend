@@ -1183,10 +1183,10 @@ def handle_block_action_v2(payload: dict) -> None:
         q.save()
         if bia_questionnaire_v2._dept_head_needs_approval(q) and not q.dept_head_approved_by_user_id:
             dept_head_user_id = q.context.get("dept_head_user_id", "")
-            _replace_message(response_url, with_nav_bar_v2({"blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": f":white_check_mark: Approved by you. Waiting on <@{dept_head_user_id}> as Department head."}}]}, "bia_upload"))
+            _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_bia_status_card("Approved by you", waiting_on=[dept_head_user_id]), "bia_upload"))
             return
         bia_questionnaire_v2.approve_and_publish(q, current_user_id)
-        _replace_message(response_url, with_nav_bar_v2({"blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": ":white_check_mark: Approved and published."}}]}, "bia_upload"))
+        _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_bia_status_card("Approved and published", done=True), "bia_upload"))
         return
 
     if action_id == "v2_bcp_dept_approve":
@@ -1198,10 +1198,10 @@ def handle_block_action_v2(payload: dict) -> None:
         q.dept_head_approved_at = datetime.datetime.utcnow()
         q.save()
         if not q.approved_by_user_id:
-            _replace_message(response_url, with_nav_bar_v2({"blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": f":white_check_mark: Approved by you. Waiting on <@{q.approver_user_id}> to approve."}}]}, "bia_upload"))
+            _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_bia_status_card("Approved by you", waiting_on=[q.approver_user_id]), "bia_upload"))
             return
         bia_questionnaire_v2.approve_and_publish(q, q.approved_by_user_id)
-        _replace_message(response_url, with_nav_bar_v2({"blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": ":white_check_mark: Approved and published."}}]}, "bia_upload"))
+        _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_bia_status_card("Approved and published", done=True), "bia_upload"))
         return
 
     if action_id == "v2_draft_review_open":

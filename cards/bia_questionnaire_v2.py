@@ -1200,12 +1200,31 @@ def handle_review_submission(payload: dict, bot_token: str, user_id: str = "") -
             waiting_on.append(dept_head_user_id)
 
         if approver:
-            # The approver was DM'd their own copy -- show a plain waiting status in place.
-            names = " and ".join(f"<@{u}>" for u in waiting_on)
-            _push_update(bot_token_ws, channel_id, message_ts, {"blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": f":hourglass_flowing_sand: Submitted. Waiting on {names} to approve."}}]})
+            # The approver was DM'd their own copy -- show a status card in place.
+            _push_update(bot_token_ws, channel_id, message_ts, build_bia_status_card("Submitted", waiting_on=waiting_on))
         else:
             # No other admin -- the person who attested approves right here.
             _push_update(bot_token_ws, channel_id, message_ts, build_approval_status_card(q))
+
+
+def build_bia_status_card(headline: str, done: bool = False, waiting_on: list | None = None, lead_blocks: list | None = None) -> dict:
+    """Template-image version of the short status messages this flow
+    posts in place ("Submitted", "Approved by you", "Approved and
+    published") -- waiting_on user ids stay a real Slack section below
+    the image (a live <@user> mention only renders in real Slack text,
+    never inside a baked-in image), same reasoning as "Submitted by"
+    on the Approval card itself."""
+    from django.conf import settings
+
+    from .bia_status_card_image import get_bia_status_card_image_url
+
+    image_url = get_bia_status_card_image_url(settings.BACKEND_URL, headline, done)
+    blocks = list(lead_blocks or [])
+    blocks.append({"type": "image", "image_url": image_url, "alt_text": headline})
+    if waiting_on:
+        names = " and ".join(f"<@{u}>" for u in waiting_on)
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": f"Waiting on {names} to approve."}})
+    return {"blocks": blocks}
 
 
 def build_approval_status_card(q) -> dict:
@@ -1223,12 +1242,7 @@ def build_approval_status_card(q) -> dict:
             ]
         }
     if q.step == "approved":
-        return {
-            "blocks": [
-                build_bcp_subnav_v2("approval"),
-                {"type": "section", "text": {"type": "mrkdwn", "text": ":white_check_mark: Approved and published."}},
-            ]
-        }
+        return build_bia_status_card("Approved and published", done=True, lead_blocks=[build_bcp_subnav_v2("approval")])
     card = build_approval_card(q, show_subnav=True)
     if _dept_head_needs_approval(q) and not q.dept_head_approved_by_user_id:
         card["blocks"].append({"type": "context", "elements": [{"type": "mrkdwn", "text": f"Also waiting on <@{q.context.get('dept_head_user_id', '')}> to approve as Department head."}]})
