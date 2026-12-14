@@ -609,11 +609,15 @@ def _notify_dept_head(team_id: str, dept_head_user_id: str, bot_token: str) -> N
     they may not be the admin running this questionnaire (sir's call:
     silently picking someone for this role without telling them is
     confusing)."""
+    from django.conf import settings
+
+    from .dept_head_notify_card_image import get_dept_head_notify_card_image_url
     from .models_v2 import OrgProfile
     from .slack_client import SlackApiError, _call
 
     profile = OrgProfile.objects(team_id=team_id).first()
     org_name = (profile.org_name if profile else "") or "your organization"
+    image_url = get_dept_head_notify_card_image_url(settings.BACKEND_URL, org_name)
     try:
         dm = _call("conversations.open", bot_token, users=dept_head_user_id)
         dm_channel_id = dm.get("channel", {}).get("id")
@@ -622,15 +626,7 @@ def _notify_dept_head(team_id: str, dept_head_user_id: str, bot_token: str) -> N
                 "chat.postMessage",
                 bot_token,
                 channel=dm_channel_id,
-                blocks=[
-                    {
-                        "type": "section",
-                        "text": {
-                            "type": "mrkdwn",
-                            "text": f":bust_in_silhouette: You've been set as the *Department head* for {org_name}'s Business Continuity Plan (BIA).",
-                        },
-                    },
-                ],
+                blocks=[{"type": "image", "image_url": image_url, "alt_text": "You're the Department head"}],
                 text=f"You've been set as the Department head for {org_name}'s Business Continuity Plan (BIA).",
             )
     except SlackApiError:
