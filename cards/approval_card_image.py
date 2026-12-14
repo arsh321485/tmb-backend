@@ -25,7 +25,7 @@ from PIL import Image, ImageDraw
 
 from .card_image_common import BG, BRAND_RED, CARD_BG, CARD_BORDER, GENERATED_DIR, INK, MUTED, cache_write, draw_footer_bar, font, wrap
 
-_TEMPLATE_VERSION = "v5"
+_TEMPLATE_VERSION = "v6"
 
 _ICON_BG = (252, 225, 213)
 _ICON_FG = (166, 90, 36)
@@ -43,17 +43,19 @@ def _draw_checklist_icon(draw: ImageDraw.ImageDraw, x0: int, y0: int, size: int)
         draw.line([(lx0 + 14, ly), (lx0 + list_w, ly)], fill=_ICON_FG, width=w)
 
 
-def render_approval_card_image(activities: list[tuple[str, str]], for_dept_head: bool) -> bytes:
-    """One row per activity (icon + bold black name on its own line,
-    then the MTPD/RTO/Tier metrics on a separate, muted line below it)
-    -- previously the name and metrics ran together as one long bold
-    sentence with no visual break between them (sir's catch)."""
+def render_approval_card_image(activity_lines: list[str], for_dept_head: bool) -> bytes:
+    """One row per activity (icon + bold black text, single line) --
+    name and metrics stay on the SAME line (sir's call: splitting them
+    across two lines was rejected), but with wide gaps baked into the
+    line itself (cards/bia_questionnaire_v2.py::build_approval_card
+    joins with multiple spaces) so "Pay", "MTPD 4 hours", "RTO 1 hour"
+    and "Tier 1" read as distinct chunks instead of one run-together
+    sentence."""
     width = 1200
     pad = 56
     title_h = 56
     gap = 24
-    row_gap = 20
-    name_metrics_gap = 6
+    row_gap = 16
     footer_h = 10
     icon_size = 44
     icon_gap = 20
@@ -61,20 +63,15 @@ def render_approval_card_image(activities: list[tuple[str, str]], for_dept_head:
 
     tmp_img = Image.new("RGB", (10, 10))
     tmp_draw = ImageDraw.Draw(tmp_img)
-    name_font = font(True, 28)
-    metrics_font = font(False, 24)
+    text_font = font(True, 28)
     text_x0 = box_pad + icon_size + icon_gap
     inner_w = width - pad * 2 - box_pad - text_x0
 
-    items = activities or [("No activities.", "")]
-    rows = []
-    for name, metrics in items:
-        name_lines = wrap(tmp_draw, name, name_font, inner_w) or [""]
-        metrics_lines = wrap(tmp_draw, metrics, metrics_font, inner_w) if metrics else []
-        h = len(name_lines) * 36 + (name_metrics_gap + len(metrics_lines) * 30 if metrics_lines else 0)
-        rows.append((name_lines, metrics_lines, h))
+    lines = activity_lines or ["No activities."]
+    row_wrapped = [wrap(tmp_draw, line, text_font, inner_w) or [""] for line in lines]
+    row_heights = [max(icon_size, len(wrapped) * 36) for wrapped in row_wrapped]
 
-    box_h = box_pad * 2 + sum(r[2] for r in rows) + row_gap * (len(rows) - 1)
+    box_h = box_pad * 2 + sum(row_heights) + row_gap * (len(lines) - 1)
     height = pad + title_h + gap + box_h + pad + footer_h
 
     img = Image.new("RGB", (width, height), BG)
@@ -89,22 +86,17 @@ def render_approval_card_image(activities: list[tuple[str, str]], for_dept_head:
 
     draw.rounded_rectangle([pad, y, width - pad, y + box_h], radius=14, fill=CARD_BG, outline=CARD_BORDER, width=2)
     fy = y + box_pad
-    for name_lines, metrics_lines, h in rows:
+    for i, wrapped in enumerate(row_wrapped):
         icon_x, icon_y = pad + box_pad, fy
         draw.rounded_rectangle([icon_x, icon_y, icon_x + icon_size, icon_y + icon_size], radius=10, fill=_ICON_BG)
         _draw_checklist_icon(draw, icon_x, icon_y, icon_size)
 
         ty = fy
-        for line in name_lines:
-            draw.text((pad + text_x0, ty), line, font=name_font, fill=INK)
+        for line in wrapped:
+            draw.text((pad + text_x0, ty), line, font=text_font, fill=INK)
             ty += 36
-        if metrics_lines:
-            ty += name_metrics_gap
-            for line in metrics_lines:
-                draw.text((pad + text_x0, ty), line, font=metrics_font, fill=MUTED)
-                ty += 30
 
-        fy += h + row_gap
+        fy += row_heights[i] + row_gap
 
     y += box_h
 
@@ -115,11 +107,11 @@ def render_approval_card_image(activities: list[tuple[str, str]], for_dept_head:
     return buf.getvalue()
 
 
-def get_approval_card_image_url(backend_url: str, activities: list[tuple[str, str]], for_dept_head: bool) -> str:
-    flat = ";".join(f"{name}|{metrics}" for name, metrics in activities)
-    key = hashlib.sha1(f"{_TEMPLATE_VERSION}|{for_dept_head}|{flat}".encode("utf-8")).hexdigest()[:20]
+def get_approval_card_image_url(backend_url: str, activity_lines: list[str], for_dept_head: bool) -> str:
+    key_source = f"{_TEMPLATE_VERSION}|{for_dept_head}|{'|'.join(activity_lines)}"
+    key = hashlib.sha1(key_source.encode("utf-8")).hexdigest()[:20]
     filename = f"approval_{key}.png"
     path = GENERATED_DIR / filename
     if not path.exists():
-        cache_write(path, render_approval_card_image(activities, for_dept_head))
+        cache_write(path, render_approval_card_image(activity_lines, for_dept_head))
     return f"{backend_url}/assets/generated/{filename}"
