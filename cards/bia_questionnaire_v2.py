@@ -404,19 +404,20 @@ def build_approval_card(q, for_dept_head: bool = False) -> dict:
     no "Request changes" button -- so editing authority stays with the
     approver/admin alone and the two people can't send conflicting
     changes-requests back and forth (sir's call)."""
+    from django.conf import settings
+
+    from .approval_card_image import get_approval_card_image_url
+
     lines = [
-        f"*{a.get('name', '')}*  MTPD {_time_label(a.get('mtpd_minutes'))} · RTO {_time_label(a.get('recovery', {}).get('rto_minutes'))} · Tier {a.get('tier')}"
+        f"{a.get('name', '')}  MTPD {_time_label(a.get('mtpd_minutes'))} · RTO {_time_label(a.get('recovery', {}).get('rto_minutes'))} · Tier {a.get('tier')}"
         for a in q.activities
     ]
     findings = [f for a in q.activities for f in _findings_for(a)]
-    title = "BIA ready for your approval as Department head" if for_dept_head else "BIA ready for approval"
+    image_url = get_approval_card_image_url(settings.BACKEND_URL, lines, findings, for_dept_head)
     blocks = [
-        {"type": "header", "text": {"type": "plain_text", "text": f":mag: {title}", "emoji": True}},
-        {"type": "section", "fields": [{"type": "mrkdwn", "text": f"*Submitted by*\n<@{q.started_by_user_id}>"}]},
-        {"type": "section", "text": {"type": "mrkdwn", "text": "*Activities*\n" + ("\n".join(lines) or "No activities.")}},
+        {"type": "section", "text": {"type": "mrkdwn", "text": f"*Submitted by*\n<@{q.started_by_user_id}>"}},
+        {"type": "image", "image_url": image_url, "alt_text": "BIA ready for approval"},
     ]
-    if findings:
-        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "*Early policy checks*\n" + "\n".join(f":warning: {f}" for f in findings)}})
     actions = [{"type": "button", "text": {"type": "plain_text", "text": ":white_check_mark: Approve", "emoji": True}, "action_id": "v2_bcp_dept_approve" if for_dept_head else "v2_bcp_approve", "style": "primary"}]
     if not for_dept_head:
         actions.append({"type": "button", "text": {"type": "plain_text", "text": "Request changes", "emoji": True}, "action_id": "v2_bcp_request_changes"})
