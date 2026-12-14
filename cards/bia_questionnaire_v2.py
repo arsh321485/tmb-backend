@@ -267,7 +267,7 @@ def build_department_card(q, bot_token: str = "") -> dict:
 
     actions = [{"type": "button", "text": {"type": "plain_text", "text": ":pencil2: Edit", "emoji": True}, "action_id": "v2_bcp_context_open"}]
     if ctx:
-        actions.append({"type": "button", "text": {"type": "plain_text", "text": "Next →", "emoji": True}, "action_id": "v2_bcp_subnav__activities", "style": "primary"})
+        actions.append({"type": "button", "text": {"type": "plain_text", "text": "Approve and Next →", "emoji": True}, "action_id": "v2_bcp_subnav__activities", "style": "primary"})
     blocks.append({"type": "actions", "elements": actions})
     return {"blocks": blocks}
 
