@@ -59,6 +59,7 @@ CALLBACK_ID_REVIEW = "v2_bcp_review_modal"
 
 MAX_ACTIVITIES = 8
 ACTIVITIES_PAGE_SIZE = 4
+APPROVAL_PAGE_SIZE = 3
 
 # Times in minutes, 'never' = doesn't reach that level within 30 days -- exact scale from questionnaire.js's TIME_POINTS.
 TIME_POINTS = [
@@ -426,16 +427,30 @@ def build_approval_card(q, for_dept_head: bool = False, show_subnav: bool = Fals
 
     from .approval_card_image import get_approval_card_image_url
 
-    lines = [
+    all_lines = [
         f"{a.get('name', '')}  MTPD {_time_label(a.get('mtpd_minutes'))} · RTO {_time_label(a.get('recovery', {}).get('rto_minutes'))} · Tier {a.get('tier')}"
         for a in q.activities
     ]
-    image_url = get_approval_card_image_url(settings.BACKEND_URL, lines, for_dept_head)
+
+    total_pages = max(1, (len(all_lines) + APPROVAL_PAGE_SIZE - 1) // APPROVAL_PAGE_SIZE)
+    current_page = max(0, min(q.approval_page, total_pages - 1))
+    start = current_page * APPROVAL_PAGE_SIZE
+    page_lines = all_lines[start : start + APPROVAL_PAGE_SIZE]
+
+    image_url = get_approval_card_image_url(settings.BACKEND_URL, page_lines, for_dept_head)
     blocks = []
     if show_subnav:
         blocks.append(build_bcp_subnav_v2("approval"))
     blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": f"*Submitted by*\n<@{q.started_by_user_id}>"}})
     blocks.append({"type": "image", "image_url": image_url, "alt_text": "BIA ready for approval"})
+    if total_pages > 1:
+        pager_elements = []
+        if current_page > 0:
+            pager_elements.append({"type": "button", "text": {"type": "plain_text", "text": "← Previous", "emoji": True}, "action_id": "v2_bcp_approval_prev"})
+        if current_page < total_pages - 1:
+            pager_elements.append({"type": "button", "text": {"type": "plain_text", "text": "Next →", "emoji": True}, "action_id": "v2_bcp_approval_next"})
+        blocks.append({"type": "actions", "elements": pager_elements})
+        blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": f"Page {current_page + 1} of {total_pages} — {APPROVAL_PAGE_SIZE} activities per page"}]})
     actions = [{"type": "button", "text": {"type": "plain_text", "text": ":white_check_mark: Approve", "emoji": True}, "action_id": "v2_bcp_dept_approve" if for_dept_head else "v2_bcp_approve", "style": "primary"}]
     if not for_dept_head:
         actions.append({"type": "button", "text": {"type": "plain_text", "text": "Request changes", "emoji": True}, "action_id": "v2_bcp_request_changes"})

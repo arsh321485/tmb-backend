@@ -25,7 +25,7 @@ from PIL import Image, ImageDraw
 
 from .card_image_common import BG, BRAND_RED, CARD_BG, CARD_BORDER, GENERATED_DIR, INK, MUTED, cache_write, draw_footer_bar, font, wrap
 
-_TEMPLATE_VERSION = "v3"
+_TEMPLATE_VERSION = "v4"
 
 _ICON_BG = (252, 225, 213)
 _ICON_FG = (166, 90, 36)
@@ -44,29 +44,31 @@ def _draw_checklist_icon(draw: ImageDraw.ImageDraw, x0: int, y0: int, size: int)
 
 
 def render_approval_card_image(activity_lines: list[str], for_dept_head: bool) -> bytes:
+    """One row per activity (icon + bold black text) -- no "Activities"
+    group heading, and the activity line itself is the emphasis now,
+    not a muted-gray value under a label (sir's call: the data people
+    are approving is the whole point of this card)."""
     width = 1200
     pad = 56
     title_h = 56
     gap = 24
+    row_gap = 16
     footer_h = 10
-    icon_size = 48
+    icon_size = 44
     icon_gap = 20
     box_pad = 28
 
     tmp_img = Image.new("RGB", (10, 10))
     tmp_draw = ImageDraw.Draw(tmp_img)
-    text_font = font(False, 28)
-    heading_font = font(True, 26)
+    text_font = font(True, 28)
     text_x0 = box_pad + icon_size + icon_gap
     inner_w = width - pad * 2 - box_pad - text_x0
 
     lines = activity_lines or ["No activities."]
-    wrapped_lines = []
-    for line in lines:
-        wrapped_lines.extend(wrap(tmp_draw, line, text_font, inner_w) or [""])
-    rows_h = 36 + len(wrapped_lines) * 36
+    row_wrapped = [wrap(tmp_draw, line, text_font, inner_w) or [""] for line in lines]
+    row_heights = [max(icon_size, len(wrapped) * 36) for wrapped in row_wrapped]
 
-    box_h = box_pad * 2 + rows_h
+    box_h = box_pad * 2 + sum(row_heights) + row_gap * (len(lines) - 1)
     height = pad + title_h + gap + box_h + pad + footer_h
 
     img = Image.new("RGB", (width, height), BG)
@@ -81,16 +83,17 @@ def render_approval_card_image(activity_lines: list[str], for_dept_head: bool) -
 
     draw.rounded_rectangle([pad, y, width - pad, y + box_h], radius=14, fill=CARD_BG, outline=CARD_BORDER, width=2)
     fy = y + box_pad
-    icon_x, icon_y = pad + box_pad, fy
-    draw.rounded_rectangle([icon_x, icon_y, icon_x + icon_size, icon_y + icon_size], radius=10, fill=_ICON_BG)
-    _draw_checklist_icon(draw, icon_x, icon_y, icon_size)
+    for i, wrapped in enumerate(row_wrapped):
+        icon_x, icon_y = pad + box_pad, fy
+        draw.rounded_rectangle([icon_x, icon_y, icon_x + icon_size, icon_y + icon_size], radius=10, fill=_ICON_BG)
+        _draw_checklist_icon(draw, icon_x, icon_y, icon_size)
 
-    ty = fy
-    draw.text((pad + text_x0, ty), "Activities", font=heading_font, fill=INK)
-    ty += 36
-    for line in wrapped_lines:
-        draw.text((pad + text_x0, ty), line, font=text_font, fill=MUTED)
-        ty += 36
+        ty = fy
+        for line in wrapped:
+            draw.text((pad + text_x0, ty), line, font=text_font, fill=INK)
+            ty += 36
+
+        fy += row_heights[i] + row_gap
 
     y += box_h
 

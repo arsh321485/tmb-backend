@@ -1107,6 +1107,17 @@ def handle_block_action_v2(payload: dict) -> None:
         _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_review_card(q), "bia_upload"))
         return
 
+    if action_id in ("v2_bcp_approval_next", "v2_bcp_approval_prev"):
+        from . import bia_questionnaire_v2
+
+        q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
+        q.approval_page = q.approval_page + 1 if action_id == "v2_bcp_approval_next" else max(0, q.approval_page - 1)
+        q.save()
+        for_dept_head = current_user_id == q.context.get("dept_head_user_id", "") and current_user_id != q.approver_user_id
+        show_subnav = current_user_id == q.approver_user_id == q.attested_by_user_id
+        _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_approval_card(q, for_dept_head=for_dept_head, show_subnav=show_subnav), "bia_upload"))
+        return
+
     if action_id == "v2_bcp_activity_add_open":
         from . import bia_questionnaire_v2
 
