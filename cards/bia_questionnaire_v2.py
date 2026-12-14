@@ -557,28 +557,87 @@ def handle_context_submission(payload: dict, bot_token: str) -> None:
     _push_update(bot_token, meta.get("channel_id", ""), meta.get("message_ts", ""), build_activities_card(q))
 
 
-# ---------- step 2: activities (one at a time, real Name/Description fields --
-# sir's call: the reference's "Name | description" free-text convention was
-# error-prone and didn't match the rest of this app's modals) ----------
+# ---------- step 2: activities (real Name/Description fields, 1+ rows per
+# modal -- sir's call: the reference's "Name | description" free-text
+# convention was error-prone and didn't match the rest of this app's
+# modals; a "+ Add another" button inside the modal itself lets several
+# be entered in one go without closing back out to the card each time) ----------
 
 CALLBACK_ID_ADD_ACTIVITY = "v2_bcp_add_activity_modal"
+ADD_ACTIVITY_ROW_ACTION = "v2_bcp_activity_add_row"
 
 
-def open_add_activity_modal(trigger_id: str, q, bot_token: str, channel_id: str = "", message_ts: str = "") -> None:
-    view = {
+def _add_activity_view(team_id: str, channel_id: str, message_ts: str, row_count: int, remaining_slots: int) -> dict:
+    row_count = max(1, min(row_count, remaining_slots))
+    blocks = []
+    for i in range(row_count):
+        blocks.append(_text_block(f"activity_name_{i}", f"Activity {i + 1} name", help_text="For example: Payroll." if i == 0 else None, optional=i > 0))
+        blocks.append(_text_block(f"activity_description_{i}", "Description", multiline=True, optional=True,
+                                   help_text="What it does and who relies on it." if i == 0 else None))
+    if row_count < remaining_slots:
+        blocks.append(
+            {
+                "type": "actions",
+                "block_id": "activity_add_row",
+                "elements": [
+                    {"type": "button", "text": {"type": "plain_text", "text": "+ Add another", "emoji": True}, "action_id": ADD_ACTIVITY_ROW_ACTION},
+                ],
+            }
+        )
+    return {
         "type": "modal",
         "callback_id": CALLBACK_ID_ADD_ACTIVITY,
-        "private_metadata": json.dumps({"team_id": q.team_id, "channel_id": channel_id, "message_ts": message_ts}),
+        "private_metadata": json.dumps({"team_id": team_id, "channel_id": channel_id, "message_ts": message_ts, "row_count": row_count}),
         "title": {"type": "plain_text", "text": "Add activity"},
         "submit": {"type": "plain_text", "text": "Add"},
         "close": {"type": "plain_text", "text": "Cancel"},
-        "blocks": [
-            _text_block("activity_name", "Activity name", help_text="For example: Payroll."),
-            _text_block("activity_description", "Description", multiline=True, optional=True,
-                        help_text="What it does and who relies on it."),
-        ],
+        "blocks": blocks,
     }
+
+
+def open_add_activity_modal(trigger_id: str, q, bot_token: str, channel_id: str = "", message_ts: str = "") -> None:
+    remaining = MAX_ACTIVITIES - len(q.activities)
+    view = _add_activity_view(q.team_id, channel_id, message_ts, 1, remaining)
     _open_view(trigger_id, bot_token, view)
+
+
+def handle_add_activity_row(payload: dict, bot_token: str) -> None:
+    """"+ Add another" clicked inside the still-open modal -- updates
+    the view in place (views.update, using this click's own view id/
+    hash) with one more Name/Description pair, instead of closing and
+    reopening a fresh modal."""
+    view = payload.get("view", {})
+    try:
+        meta = json.loads(view.get("private_metadata") or "{}")
+    except json.JSONDecodeError:
+        return
+    team_id = meta.get("team_id", "")
+    if not team_id:
+        return
+    q = _get_or_create(team_id)
+    remaining = MAX_ACTIVITIES - len(q.activities)
+    row_count = int(meta.get("row_count", 1)) + 1
+    new_view = _add_activity_view(team_id, meta.get("channel_id", ""), meta.get("message_ts", ""), row_count, remaining)
+
+    # Carries forward whatever's already typed into the earlier rows --
+    # views.update replaces the whole view, so without this the admin's
+    # first row(s) would go blank the moment they add another.
+    existing_values = view.get("state", {}).get("values", {})
+    for i in range(row_count - 1):
+        name_val = _text_value(existing_values, f"activity_name_{i}")
+        desc_val = _text_value(existing_values, f"activity_description_{i}")
+        for block in new_view["blocks"]:
+            if block.get("block_id") == f"activity_name_{i}" and name_val:
+                block["element"]["initial_value"] = name_val
+            if block.get("block_id") == f"activity_description_{i}" and desc_val:
+                block["element"]["initial_value"] = desc_val
+
+    requests.post(
+        f"{SLACK_API_BASE}/views.update",
+        headers={"Authorization": f"Bearer {bot_token}"},
+        json={"view_id": view.get("id", ""), "hash": view.get("hash", ""), "view": new_view},
+        timeout=10,
+    )
 
 
 def handle_add_activity_submission(payload: dict, bot_token: str) -> None:
@@ -592,25 +651,21 @@ def handle_add_activity_submission(payload: dict, bot_token: str) -> None:
         return
     q = _get_or_create(team_id)
     values = view.get("state", {}).get("values", {})
-    name = _text_value(values, "activity_name")[:120]
-    description = _text_value(values, "activity_description")[:400]
-    if name and len(q.activities) < MAX_ACTIVITIES:
+    row_count = int(meta.get("row_count", 1))
+    added = 0
+    for i in range(row_count):
+        if len(q.activities) >= MAX_ACTIVITIES:
+            break
+        name = _text_value(values, f"activity_name_{i}")[:120]
+        if not name:
+            continue
+        description = _text_value(values, f"activity_description_{i}")[:400]
         q.activities.append({"name": name, "description": description})
+        added += 1
+    if added:
         q.step = "activities"
         q.save()
     _push_update(bot_token, meta.get("channel_id", ""), meta.get("message_ts", ""), build_activities_card(q))
-
-    # Reopens a fresh "Add activity" modal right away (sir's call: adding
-    # 2-3 at a time shouldn't mean closing the modal and clicking
-    # "+ Add activity" on the card again for each one) -- reuses this
-    # same submission's own trigger_id, which Slack hands to every
-    # interactive payload including view_submission, not a new one from
-    # a button click. Silently skipped once MAX_ACTIVITIES is reached or
-    # the trigger_id has already gone stale (its ~3s window can lapse by
-    # the time this background thread gets here).
-    trigger_id = payload.get("trigger_id", "")
-    if trigger_id and len(q.activities) < MAX_ACTIVITIES:
-        open_add_activity_modal(trigger_id, q, bot_token, meta.get("channel_id", ""), meta.get("message_ts", ""))
 
 
 def remove_activity(team_id: str, index: int) -> None:

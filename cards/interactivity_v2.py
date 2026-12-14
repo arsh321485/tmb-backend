@@ -240,6 +240,17 @@ def handle_block_action_v2(payload: dict) -> None:
     top_channel_id = payload.get("channel", {}).get("id", "")
     top_message_ts = payload.get("message", {}).get("ts", "")
 
+    if action_id == "v2_bcp_activity_add_row":
+        # Click came from inside the still-open "Add activity" modal,
+        # not a message -- there's no channel/message/response_url to
+        # redraw here, just the view itself (views.update via its own
+        # id/hash), so this is handled entirely separately from every
+        # other action below.
+        from . import bia_questionnaire_v2
+
+        bia_questionnaire_v2.handle_add_activity_row(payload, bot_token)
+        return
+
     # Paywall gate (sir's call, confirmed): the Welcome card itself stays
     # real/clear the moment a workspace installs, but clicking away from
     # it into any other screen is blocked until payment -- shown as a
