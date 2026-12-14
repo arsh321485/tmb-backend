@@ -891,6 +891,12 @@ def open_recovery_modal(trigger_id: str, q, activity_index: int, bot_token: str,
     derived = _derive_impact(activity.get("impact") or {})
     mtpd_label = _time_label(derived["mtpd_minutes"])
     recovery = activity.get("recovery") or {}
+    # Tier is already known from Impact alone at this point -- require
+    # the workaround right here for Tier 1-2 instead of silently
+    # letting it through and only flagging it later on Review (sir's
+    # call: catch it at the time it should be filled in, not after).
+    tier = _tier_for(derived["mtpd_minutes"])
+    workaround_required = tier is not None and tier <= 2
 
     intro = f'From your answers, the Maximum Tolerable Period of Disruption (MTPD) for "{activity.get("name", "")}" is {mtpd_label}'
     if derived["mtpd_driven_by"]:
@@ -922,7 +928,12 @@ def open_recovery_modal(trigger_id: str, q, activity_index: int, bot_token: str,
             help_text='For example "urgent payments only", "one production line", "phone support for priority customers".',
         ),
         _select_block("rpo", "Recovery Point Objective (RPO): how much recent data could you afford to lose?", RPO_POINTS, recovery.get("rpo_id")),
-        _text_block("workaround", "Manual workaround available today (if any), and how long it can be sustained", recovery.get("workaround", ""), multiline=True, optional=True),
+        _text_block(
+            "workaround",
+            "Manual workaround available today, and how long it can be sustained" if workaround_required else "Manual workaround available today (if any), and how long it can be sustained",
+            recovery.get("workaround", ""), multiline=True, optional=not workaround_required,
+            help_text="Required for Tier 1-2 activities (short MTPD) -- what you'd do manually if systems were down." if workaround_required else None,
+        ),
     ]
 
     view = {
