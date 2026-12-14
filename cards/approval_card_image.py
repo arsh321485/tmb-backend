@@ -19,7 +19,7 @@ from PIL import Image, ImageDraw
 
 from .card_image_common import BG, BRAND_RED, CARD_BG, CARD_BORDER, GENERATED_DIR, INK, MUTED, cache_write, draw_footer_bar, font, wrap
 
-_TEMPLATE_VERSION = "v1"
+_TEMPLATE_VERSION = "v2"
 
 _ICON_BG = (252, 225, 213)
 _ICON_FG = (166, 90, 36)
@@ -57,14 +57,14 @@ def render_approval_card_image(activity_lines: list[str], finding_lines: list[st
     gap = 24
     row_gap = 20
     footer_h = 10
-    icon_size = 44
+    icon_size = 48
     icon_gap = 20
     box_pad = 28
 
     tmp_img = Image.new("RGB", (10, 10))
     tmp_draw = ImageDraw.Draw(tmp_img)
-    text_font = font(False, 22)
-    heading_font = font(True, 24)
+    text_font = font(False, 28)
+    heading_font = font(True, 26)
     text_x0 = box_pad + icon_size + icon_gap
     inner_w = width - pad * 2 - box_pad - text_x0
 
@@ -72,7 +72,7 @@ def render_approval_card_image(activity_lines: list[str], finding_lines: list[st
         wrapped_lines = []
         for line in lines:
             wrapped_lines.extend(wrap(tmp_draw, line, text_font, inner_w) or [""])
-        h = 32 + len(wrapped_lines) * 28
+        h = 36 + len(wrapped_lines) * 36
         return h, wrapped_lines, heading, (icon_fn, icon_color)
 
     rows = [row_block("Activities", activity_lines or ["No activities."], _draw_checklist_icon, _ICON_FG)]
@@ -105,10 +105,10 @@ def render_approval_card_image(activity_lines: list[str], finding_lines: list[st
 
         ty = fy
         draw.text((pad + text_x0, ty), heading, font=heading_font, fill=INK)
-        ty += 32
+        ty += 36
         for line in wrapped_lines:
             draw.text((pad + text_x0, ty), line, font=text_font, fill=MUTED)
-            ty += 28
+            ty += 36
 
         fy += h + row_gap
 
