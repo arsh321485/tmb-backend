@@ -600,6 +600,18 @@ def handle_add_activity_submission(payload: dict, bot_token: str) -> None:
         q.save()
     _push_update(bot_token, meta.get("channel_id", ""), meta.get("message_ts", ""), build_activities_card(q))
 
+    # Reopens a fresh "Add activity" modal right away (sir's call: adding
+    # 2-3 at a time shouldn't mean closing the modal and clicking
+    # "+ Add activity" on the card again for each one) -- reuses this
+    # same submission's own trigger_id, which Slack hands to every
+    # interactive payload including view_submission, not a new one from
+    # a button click. Silently skipped once MAX_ACTIVITIES is reached or
+    # the trigger_id has already gone stale (its ~3s window can lapse by
+    # the time this background thread gets here).
+    trigger_id = payload.get("trigger_id", "")
+    if trigger_id and len(q.activities) < MAX_ACTIVITIES:
+        open_add_activity_modal(trigger_id, q, bot_token, meta.get("channel_id", ""), meta.get("message_ts", ""))
+
 
 def remove_activity(team_id: str, index: int) -> None:
     q = _get_or_create(team_id)
