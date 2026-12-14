@@ -1069,7 +1069,17 @@ def handle_resources_submission(payload: dict, bot_token: str) -> None:
     if all(_activity_complete(a) for a in q.activities):
         q.step = "review"
     q.save()
+
+    # Flag a single point of knowledge the moment Resources is saved,
+    # not just later at Review -- can't force a required field here
+    # (unlike the workaround at Recovery) since the fix is "name a
+    # second person", which isn't always something the field itself
+    # can guarantee, so this surfaces immediately instead of silently
+    # waiting for Review to catch it (sir's call).
+    findings = _findings_for(activities[idx])
     card = build_review_card(q) if q.step == "review" else build_activities_card(q)
+    if findings:
+        card["blocks"].insert(0, {"type": "section", "text": {"type": "mrkdwn", "text": "*Early policy checks*\n" + "\n".join(f":warning: {f}" for f in findings)}})
     _push_update(bot_token, meta.get("channel_id", ""), meta.get("message_ts", ""), card)
 
 
