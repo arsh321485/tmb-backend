@@ -230,6 +230,8 @@ class BiaQuestionnaire(me.Document):
     approver_user_id = me.StringField(required=False)
     approved_by_user_id = me.StringField(required=False)
     approved_at = me.DateTimeField(required=False)
+    dept_head_approved_by_user_id = me.StringField(required=False)
+    dept_head_approved_at = me.DateTimeField(required=False)
     created_at = me.DateTimeField(default=datetime.datetime.utcnow)
 
     meta = {"collection": "bia_questionnaires", "strict": False}

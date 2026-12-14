@@ -399,29 +399,37 @@ def build_review_card(q) -> dict:
     return {"blocks": blocks}
 
 
-def build_approval_card(q) -> dict:
+def build_approval_card(q, for_dept_head: bool = False) -> dict:
+    """The department head's copy (for_dept_head=True) is approve-only --
+    no "Request changes" button -- so editing authority stays with the
+    approver/admin alone and the two people can't send conflicting
+    changes-requests back and forth (sir's call)."""
     lines = [
         f"*{a.get('name', '')}*  MTPD {_time_label(a.get('mtpd_minutes'))} · RTO {_time_label(a.get('recovery', {}).get('rto_minutes'))} · Tier {a.get('tier')}"
         for a in q.activities
     ]
     findings = [f for a in q.activities for f in _findings_for(a)]
+    title = "BIA ready for your approval as Department head" if for_dept_head else "BIA ready for approval"
     blocks = [
-        {"type": "header", "text": {"type": "plain_text", "text": ":mag: BIA ready for approval", "emoji": True}},
+        {"type": "header", "text": {"type": "plain_text", "text": f":mag: {title}", "emoji": True}},
         {"type": "section", "fields": [{"type": "mrkdwn", "text": f"*Submitted by*\n<@{q.started_by_user_id}>"}]},
         {"type": "section", "text": {"type": "mrkdwn", "text": "*Activities*\n" + ("\n".join(lines) or "No activities.")}},
     ]
     if findings:
         blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "*Early policy checks*\n" + "\n".join(f":warning: {f}" for f in findings)}})
-    blocks.append(
-        {
-            "type": "actions",
-            "elements": [
-                {"type": "button", "text": {"type": "plain_text", "text": ":white_check_mark: Approve", "emoji": True}, "action_id": "v2_bcp_approve", "style": "primary"},
-                {"type": "button", "text": {"type": "plain_text", "text": "Request changes", "emoji": True}, "action_id": "v2_bcp_request_changes"},
-            ],
-        }
-    )
+    actions = [{"type": "button", "text": {"type": "plain_text", "text": ":white_check_mark: Approve", "emoji": True}, "action_id": "v2_bcp_dept_approve" if for_dept_head else "v2_bcp_approve", "style": "primary"}]
+    if not for_dept_head:
+        actions.append({"type": "button", "text": {"type": "plain_text", "text": "Request changes", "emoji": True}, "action_id": "v2_bcp_request_changes"})
+    blocks.append({"type": "actions", "elements": actions})
     return {"blocks": blocks}
+
+
+def _dept_head_needs_approval(q) -> bool:
+    """A second sign-off is only meaningful when the department head is
+    a different person than whoever is approving -- same person
+    approving twice would just be busywork."""
+    dept_head_user_id = (q.context or {}).get("dept_head_user_id", "")
+    return bool(dept_head_user_id) and dept_head_user_id != q.approver_user_id
 
 
 # ---------- modal plumbing ----------
@@ -1105,9 +1113,11 @@ def handle_review_submission(payload: dict, bot_token: str, user_id: str = "") -
     bot_token_ws = ws.bot_token if ws else bot_token
     if bot_token_ws:
         approver = _approver_for(team_id, q.attested_by_user_id)
+        q.approver_user_id = approver or q.attested_by_user_id
+        q.save()
+
+        waiting_on = []
         if approver:
-            q.approver_user_id = approver
-            q.save()
             try:
                 dm = _call("conversations.open", bot_token_ws, users=approver)
                 dm_channel_id = dm.get("channel", {}).get("id")
@@ -1115,12 +1125,30 @@ def handle_review_submission(payload: dict, bot_token: str, user_id: str = "") -
                     _call("chat.postMessage", bot_token_ws, channel=dm_channel_id, **build_approval_card(q))
             except SlackApiError:
                 logger.exception("Couldn't DM BIA approval card to %s", approver)
-            _push_update(bot_token_ws, channel_id, message_ts, {"blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": f":hourglass_flowing_sand: Submitted. Waiting on <@{approver}> to approve."}}]})
+            waiting_on.append(approver)
+
+        needs_dept_head = _dept_head_needs_approval(q)
+        if needs_dept_head:
+            dept_head_user_id = q.context.get("dept_head_user_id", "")
+            try:
+                dm = _call("conversations.open", bot_token_ws, users=dept_head_user_id)
+                dm_channel_id = dm.get("channel", {}).get("id")
+                if dm_channel_id:
+                    _call("chat.postMessage", bot_token_ws, channel=dm_channel_id, **build_approval_card(q, for_dept_head=True))
+            except SlackApiError:
+                logger.exception("Couldn't DM BIA approval card to dept head %s", dept_head_user_id)
+            waiting_on.append(dept_head_user_id)
+
+        if approver:
+            # The approver was DM'd their own copy -- show a plain waiting status in place.
+            names = " and ".join(f"<@{u}>" for u in waiting_on)
+            _push_update(bot_token_ws, channel_id, message_ts, {"blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": f":hourglass_flowing_sand: Submitted. Waiting on {names} to approve."}}]})
         else:
-            # No other admin to approve -- same person who attested approves, right here.
-            q.approver_user_id = q.attested_by_user_id
-            q.save()
-            _push_update(bot_token_ws, channel_id, message_ts, build_approval_card(q))
+            # No other admin -- the person who attested approves right here; append a note if a dept head also needs to approve.
+            card = build_approval_card(q)
+            if needs_dept_head:
+                card["blocks"].append({"type": "context", "elements": [{"type": "mrkdwn", "text": f"Also waiting on <@{q.context.get('dept_head_user_id', '')}> to approve as Department head."}]})
+            _push_update(bot_token_ws, channel_id, message_ts, card)
 
 
 def _approver_for(team_id: str, exclude_user_id: str) -> str:
