@@ -16,12 +16,28 @@ Including another URLconf
 """
 
 from django.contrib import admin
+from django.http import JsonResponse
 from django.urls import include, path
 
 from cards.views import serve_static_asset
 
+
+def version(request):
+    """Plain-text check for whether a Render deploy actually picked up the
+    latest pushed commit -- reads it live from git rather than baking it in
+    at build time, so it always reflects what's really running right now."""
+    import subprocess
+
+    try:
+        commit = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], timeout=5).decode().strip()
+    except Exception:
+        commit = "unknown"
+    return JsonResponse({"commit": commit})
+
+
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path("api/version/", version, name="version"),
     path("api/auth/", include("accounts.urls")),
     path("api/commands/", include("commands.urls")),
     path("api/events/", include("home_tab.urls")),
