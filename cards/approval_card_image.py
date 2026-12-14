@@ -25,7 +25,7 @@ from PIL import Image, ImageDraw
 
 from .card_image_common import BG, BRAND_RED, CARD_BG, CARD_BORDER, GENERATED_DIR, INK, MUTED, cache_write, draw_footer_bar, font, wrap
 
-_TEMPLATE_VERSION = "v6"
+_TEMPLATE_VERSION = "v7"
 
 _ICON_BG = (252, 225, 213)
 _ICON_FG = (166, 90, 36)

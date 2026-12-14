@@ -427,7 +427,7 @@ def build_approval_card(q, for_dept_head: bool = False, show_subnav: bool = Fals
     from .approval_card_image import get_approval_card_image_url
 
     all_activities = [
-        f"{a.get('name', '')}        MTPD {_time_label(a.get('mtpd_minutes'))}        RTO {_time_label(a.get('recovery', {}).get('rto_minutes'))}        Tier {a.get('tier')}"
+        f"{a.get('name', '')}   •   MTPD {_time_label(a.get('mtpd_minutes'))}   •   RTO {_time_label(a.get('recovery', {}).get('rto_minutes'))}   •   Tier {a.get('tier')}"
         for a in q.activities
     ]
 
