@@ -197,8 +197,8 @@ def handle_view_submission(payload: dict) -> None:
         threat_profile_review_v2.handle_edit_submission(payload, bot_token)
     elif callback_id == bia_questionnaire_v2.CALLBACK_ID_CONTEXT:
         bia_questionnaire_v2.handle_context_submission(payload, bot_token)
-    elif callback_id == bia_questionnaire_v2.CALLBACK_ID_ACTIVITIES:
-        bia_questionnaire_v2.handle_activities_submission(payload, bot_token)
+    elif callback_id == bia_questionnaire_v2.CALLBACK_ID_ADD_ACTIVITY:
+        bia_questionnaire_v2.handle_add_activity_submission(payload, bot_token)
     elif callback_id == bia_questionnaire_v2.CALLBACK_ID_IMPACT:
         bia_questionnaire_v2.handle_impact_submission(payload, bot_token)
     elif callback_id == bia_questionnaire_v2.CALLBACK_ID_RECOVERY:

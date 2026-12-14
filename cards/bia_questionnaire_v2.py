@@ -46,7 +46,6 @@ logger = logging.getLogger(__name__)
 SLACK_API_BASE = "https://slack.com/api"
 
 CALLBACK_ID_CONTEXT = "v2_bcp_context_modal"
-CALLBACK_ID_ACTIVITIES = "v2_bcp_activities_modal"
 CALLBACK_ID_IMPACT = "v2_bcp_impact_modal"
 CALLBACK_ID_RECOVERY = "v2_bcp_recovery_modal"
 CALLBACK_ID_RESOURCES = "v2_bcp_resources_modal"
@@ -274,11 +273,6 @@ def build_department_card(q, bot_token: str = "") -> dict:
 
 
 def build_activities_card(q) -> dict:
-    lines = []
-    for i, a in enumerate(q.activities):
-        mark = ":white_check_mark:" if _activity_complete(a) else ":hourglass_flowing_sand:"
-        lines.append(f"{mark} *{i + 1}. {a.get('name', '')}* -- {a.get('description', '')}".rstrip(" -"))
-
     blocks = [
         build_bcp_subnav_v2("activities"),
         {"type": "header", "text": {"type": "plain_text", "text": ":clipboard: Activities", "emoji": True}},
@@ -288,14 +282,28 @@ def build_activities_card(q) -> dict:
         blocks.append({"type": "actions", "elements": [{"type": "button", "text": {"type": "plain_text", "text": "Department context", "emoji": True}, "action_id": "v2_bcp_context_open", "style": "primary"}]})
         return {"blocks": blocks}
 
-    if lines:
-        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "\n".join(lines)}})
+    if q.activities:
+        for i, a in enumerate(q.activities):
+            mark = ":white_check_mark:" if _activity_complete(a) else ":hourglass_flowing_sand:"
+            text = f"{mark} *{i + 1}. {a.get('name', '')}* -- {a.get('description', '')}".rstrip(" -")
+            blocks.append(
+                {
+                    "type": "section",
+                    "text": {"type": "mrkdwn", "text": text},
+                    "accessory": {
+                        "type": "button",
+                        "text": {"type": "plain_text", "text": "Remove", "emoji": True},
+                        "action_id": "v2_bcp_activity_remove",
+                        "value": str(i),
+                    },
+                }
+            )
     else:
-        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "No activities added yet. List the activities your department performs that deliver its products or services (up to 8)."}})
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "No activities added yet. Add the activities your department performs that deliver its products or services (up to 8)."}})
 
     elements = []
-    if len(q.activities) < MAX_ACTIVITIES or not q.activities:
-        elements.append({"type": "button", "text": {"type": "plain_text", "text": "+ Add / edit activities", "emoji": True}, "action_id": "v2_bcp_activities_open"})
+    if len(q.activities) < MAX_ACTIVITIES:
+        elements.append({"type": "button", "text": {"type": "plain_text", "text": "+ Add activity", "emoji": True}, "action_id": "v2_bcp_activity_add_open"})
     not_assessed = [i for i, a in enumerate(q.activities) if not _activity_complete(a)]
     if not_assessed:
         idx = not_assessed[0]
@@ -549,42 +557,31 @@ def handle_context_submission(payload: dict, bot_token: str) -> None:
     _push_update(bot_token, meta.get("channel_id", ""), meta.get("message_ts", ""), build_activities_card(q))
 
 
-# ---------- step 2: activities (free text, "Name | description" per line -- exact reference format) ----------
+# ---------- step 2: activities (one at a time, real Name/Description fields --
+# sir's call: the reference's "Name | description" free-text convention was
+# error-prone and didn't match the rest of this app's modals) ----------
+
+CALLBACK_ID_ADD_ACTIVITY = "v2_bcp_add_activity_modal"
 
 
-def open_activities_modal(trigger_id: str, q, bot_token: str, channel_id: str = "", message_ts: str = "") -> None:
-    initial = "\n".join(
-        f"{a.get('name', '')} | {a.get('description', '')}" if a.get("description") else a.get("name", "")
-        for a in q.activities
-    )
+def open_add_activity_modal(trigger_id: str, q, bot_token: str, channel_id: str = "", message_ts: str = "") -> None:
     view = {
         "type": "modal",
-        "callback_id": CALLBACK_ID_ACTIVITIES,
+        "callback_id": CALLBACK_ID_ADD_ACTIVITY,
         "private_metadata": json.dumps({"team_id": q.team_id, "channel_id": channel_id, "message_ts": message_ts}),
-        "title": {"type": "plain_text", "text": "Activities"},
-        "submit": {"type": "plain_text", "text": "Save"},
+        "title": {"type": "plain_text", "text": "Add activity"},
+        "submit": {"type": "plain_text", "text": "Add"},
         "close": {"type": "plain_text", "text": "Cancel"},
         "blocks": [
-            {
-                "type": "section",
-                "text": {
-                    "type": "mrkdwn",
-                    "text": f"List the activities your department performs that deliver its products or services. Up to {MAX_ACTIVITIES}.",
-                },
-            },
-            _text_block(
-                "activities",
-                'Activities (one per line, "Name | short description")',
-                initial,
-                multiline=True,
-                help_text='For example: "Payroll | what it does and who relies on it". Each activity gets its own short assessment next.',
-            ),
+            _text_block("activity_name", "Activity name", help_text="For example: Payroll."),
+            _text_block("activity_description", "Description", multiline=True, optional=True,
+                        help_text="What it does and who relies on it."),
         ],
     }
     _open_view(trigger_id, bot_token, view)
 
 
-def handle_activities_submission(payload: dict, bot_token: str) -> None:
+def handle_add_activity_submission(payload: dict, bot_token: str) -> None:
     view = payload.get("view", {})
     try:
         meta = json.loads(view.get("private_metadata") or "{}")
@@ -595,34 +592,20 @@ def handle_activities_submission(payload: dict, bot_token: str) -> None:
         return
     q = _get_or_create(team_id)
     values = view.get("state", {}).get("values", {})
-    raw = _text_value(values, "activities")
-
-    existing_by_name = {a.get("name", ""): a for a in q.activities}
-    new_names = []
-    new_activities = []
-    for line in raw.splitlines():
-        line = line.strip()
-        if not line or len(new_activities) >= MAX_ACTIVITIES:
-            continue
-        name, _, description = line.partition("|")
-        name = name.strip()[:120]
-        description = description.strip()[:400]
-        if not name or name.lower() in new_names:
-            continue
-        new_names.append(name.lower())
-        prior = existing_by_name.get(name, {})
-        entry = {"name": name, "description": description}
-        # Activity list changed for this name: keep its prior assessment if it's still the same name,
-        # same as engine.js dropping answers only when the activity's name itself changed.
-        for key in ("impact", "recovery", "resources", "mtpd_minutes", "mtpd_driven_by", "tier"):
-            if key in prior:
-                entry[key] = prior[key]
-        new_activities.append(entry)
-
-    q.activities = new_activities
-    q.step = "activities" if not new_activities else "activities"
-    q.save()
+    name = _text_value(values, "activity_name")[:120]
+    description = _text_value(values, "activity_description")[:400]
+    if name and len(q.activities) < MAX_ACTIVITIES:
+        q.activities.append({"name": name, "description": description})
+        q.step = "activities"
+        q.save()
     _push_update(bot_token, meta.get("channel_id", ""), meta.get("message_ts", ""), build_activities_card(q))
+
+
+def remove_activity(team_id: str, index: int) -> None:
+    q = _get_or_create(team_id)
+    if 0 <= index < len(q.activities):
+        q.activities.pop(index)
+        q.save()
 
 
 # ---------- step 3: impact (per activity, major + severe per category -- exact reference fields) ----------

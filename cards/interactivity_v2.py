@@ -1071,13 +1071,25 @@ def handle_block_action_v2(payload: dict) -> None:
         _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_review_card(q), "bia_upload"))
         return
 
-    if action_id == "v2_bcp_activities_open":
+    if action_id == "v2_bcp_activity_add_open":
         from . import bia_questionnaire_v2
 
         trigger_id = payload.get("trigger_id", "")
         q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
         if trigger_id and bot_token:
-            bia_questionnaire_v2.open_activities_modal(trigger_id, q, bot_token, top_channel_id, top_message_ts)
+            bia_questionnaire_v2.open_add_activity_modal(trigger_id, q, bot_token, top_channel_id, top_message_ts)
+        return
+
+    if action_id == "v2_bcp_activity_remove":
+        from . import bia_questionnaire_v2
+
+        try:
+            idx = int(action.get("value", "-1"))
+        except ValueError:
+            idx = -1
+        bia_questionnaire_v2.remove_activity(slack_team_id, idx)
+        q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
+        _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_activities_card(q), "bia_upload"))
         return
 
     if action_id in ("v2_bcp_impact_open", "v2_bcp_recovery_open", "v2_bcp_resources_open"):
