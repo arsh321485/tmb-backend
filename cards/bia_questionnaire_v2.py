@@ -1055,7 +1055,6 @@ def open_review_attest_modal(trigger_id: str, q, bot_token: str, channel_id: str
         "submit": {"type": "plain_text", "text": "Submit BIA"},
         "close": {"type": "plain_text", "text": "Cancel"},
         "blocks": [
-            _text_block("assumptions", "Assumptions or anything else the BC team should know", q.assumptions or "", multiline=True, optional=True),
             {
                 "type": "input",
                 "block_id": "attest",
@@ -1095,7 +1094,6 @@ def handle_review_submission(payload: dict, bot_token: str, user_id: str = "") -
         # not possible either, so just don't advance; the review card's
         # button lets them retry.
         return
-    q.assumptions = _text_value(values, "assumptions")[:1000]
     q.attested_by_user_id = (payload.get("user") or {}).get("id") or user_id
     q.attested_at = datetime.datetime.utcnow()
     q.step = "approval"

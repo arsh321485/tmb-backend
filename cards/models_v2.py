@@ -224,7 +224,6 @@ class BiaQuestionnaire(me.Document):
     activities = me.ListField(me.DictField(), default=list)  # [{name, description, impact:{}, recovery:{}, resources:{}, mtpd_minutes, rto_minutes, tier}]
     activities_page = me.IntField(default=0)
     review_page = me.IntField(default=0)
-    assumptions = me.StringField(default="")
     attested_by_user_id = me.StringField(required=False)
     attested_at = me.DateTimeField(required=False)
     approver_user_id = me.StringField(required=False)
