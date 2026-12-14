@@ -354,26 +354,42 @@ def build_review_card(q) -> dict:
 
     from .review_card_image import get_review_card_image_url
 
-    lines = []
+    all_lines = []
     for a in q.activities:
         _derive_activity(a)
-        lines.append(
+        all_lines.append(
             f"{a.get('name', '')}  MTPD {_time_label(a.get('mtpd_minutes'))} · "
             f"RTO {_time_label(a.get('recovery', {}).get('rto_minutes'))} · "
             f"RPO {_time_label(a.get('recovery', {}).get('rpo_minutes'))}"
         )
+
+    total_pages = max(1, (len(all_lines) + ACTIVITIES_PAGE_SIZE - 1) // ACTIVITIES_PAGE_SIZE)
+    current_page = max(0, min(q.review_page, total_pages - 1))
+    start = current_page * ACTIVITIES_PAGE_SIZE
+    page_lines = all_lines[start : start + ACTIVITIES_PAGE_SIZE]
+
     subtitle = "Check the summary below. After you submit, your BCM Champion reviews it and the Coordinator countersigns."
-    image_url = get_review_card_image_url(settings.BACKEND_URL, subtitle, lines)
+    image_url = get_review_card_image_url(settings.BACKEND_URL, subtitle, page_lines)
     blocks = [
         build_bcp_subnav_v2("review"),
         {"type": "image", "image_url": image_url, "alt_text": "Review and submit"},
+    ]
+    if total_pages > 1:
+        pager_elements = []
+        if current_page > 0:
+            pager_elements.append({"type": "button", "text": {"type": "plain_text", "text": "← Previous", "emoji": True}, "action_id": "v2_bcp_review_prev"})
+        if current_page < total_pages - 1:
+            pager_elements.append({"type": "button", "text": {"type": "plain_text", "text": "Next →", "emoji": True}, "action_id": "v2_bcp_review_next"})
+        blocks.append({"type": "actions", "elements": pager_elements})
+        blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": f"Page {current_page + 1} of {total_pages} — {ACTIVITIES_PAGE_SIZE} activities per page"}]})
+    blocks.append(
         {
             "type": "actions",
             "elements": [
                 {"type": "button", "text": {"type": "plain_text", "text": "Finish & attest", "emoji": True}, "action_id": "v2_bcp_review_attest_open", "style": "primary"},
             ],
-        },
-    ]
+        }
+    )
     return {"blocks": blocks}
 
 
