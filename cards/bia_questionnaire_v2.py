@@ -266,14 +266,10 @@ def build_department_card(q, bot_token: str = "") -> dict:
         image_url = get_department_card_image_url(settings.BACKEND_URL, fields)
         blocks.append({"type": "image", "image_url": image_url, "alt_text": "Department context"})
 
-    blocks.append(
-        {
-            "type": "actions",
-            "elements": [
-                {"type": "button", "text": {"type": "plain_text", "text": ":pencil2: Edit", "emoji": True}, "action_id": "v2_bcp_context_open", "style": "primary"},
-            ],
-        }
-    )
+    actions = [{"type": "button", "text": {"type": "plain_text", "text": ":pencil2: Edit", "emoji": True}, "action_id": "v2_bcp_context_open"}]
+    if ctx:
+        actions.append({"type": "button", "text": {"type": "plain_text", "text": "Next →", "emoji": True}, "action_id": "v2_bcp_subnav__activities", "style": "primary"})
+    blocks.append({"type": "actions", "elements": actions})
     return {"blocks": blocks}
 
 
