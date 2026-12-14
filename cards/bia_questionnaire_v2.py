@@ -613,11 +613,13 @@ def _notify_dept_head(team_id: str, dept_head_user_id: str, bot_token: str) -> N
 
     from .dept_head_notify_card_image import get_dept_head_notify_card_image_url
     from .models_v2 import OrgProfile
+    from .onboarding_v2 import _real_user_name
     from .slack_client import SlackApiError, _call
 
     profile = OrgProfile.objects(team_id=team_id).first()
     org_name = (profile.org_name if profile else "") or "your organization"
-    image_url = get_dept_head_notify_card_image_url(settings.BACKEND_URL, org_name)
+    recipient_name = _real_user_name(dept_head_user_id, bot_token)
+    image_url = get_dept_head_notify_card_image_url(settings.BACKEND_URL, recipient_name, org_name)
     try:
         dm = _call("conversations.open", bot_token, users=dept_head_user_id)
         dm_channel_id = dm.get("channel", {}).get("id")
