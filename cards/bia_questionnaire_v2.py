@@ -350,24 +350,23 @@ def build_activities_card(q) -> dict:
 
 
 def build_review_card(q) -> dict:
+    from django.conf import settings
+
+    from .review_card_image import get_review_card_image_url
+
     lines = []
     for a in q.activities:
         _derive_activity(a)
         lines.append(
-            f"*{a.get('name', '')}*  MTPD {_time_label(a.get('mtpd_minutes'))} · "
+            f"{a.get('name', '')}  MTPD {_time_label(a.get('mtpd_minutes'))} · "
             f"RTO {_time_label(a.get('recovery', {}).get('rto_minutes'))} · "
             f"RPO {_time_label(a.get('recovery', {}).get('rpo_minutes'))}"
         )
+    subtitle = "Check the summary below. After you submit, your BCM Champion reviews it and the Coordinator countersigns."
+    image_url = get_review_card_image_url(settings.BACKEND_URL, subtitle, lines)
     blocks = [
         build_bcp_subnav_v2("review"),
-        {"type": "header", "text": {"type": "plain_text", "text": ":mag: Review and submit", "emoji": True}},
-        {
-            "type": "section",
-            "text": {
-                "type": "mrkdwn",
-                "text": "Check the summary below. After you submit, your BCM Champion reviews it and the Coordinator countersigns.\n\n*Activities*\n" + "\n".join(lines),
-            },
-        },
+        {"type": "image", "image_url": image_url, "alt_text": "Review and submit"},
         {
             "type": "actions",
             "elements": [
