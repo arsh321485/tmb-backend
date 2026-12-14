@@ -571,6 +571,8 @@ def handle_context_submission(payload: dict, bot_token: str) -> None:
     q = _get_or_create(team_id)
     values = view.get("state", {}).get("values", {})
 
+    previous_dept_head_user_id = (q.context or {}).get("dept_head_user_id", "")
+
     dept_head_user_id = _user_select_value(values, "dept_head_user")
     dept_head = ""
     if dept_head_user_id:
@@ -588,7 +590,44 @@ def handle_context_submission(payload: dict, bot_token: str) -> None:
     }
     q.step = "activities"
     q.save()
+
+    if dept_head_user_id and dept_head_user_id != previous_dept_head_user_id:
+        _notify_dept_head(team_id, dept_head_user_id, bot_token)
+
     _push_update(bot_token, meta.get("channel_id", ""), meta.get("message_ts", ""), build_activities_card(q))
+
+
+def _notify_dept_head(team_id: str, dept_head_user_id: str, bot_token: str) -> None:
+    """Lets the picked department head know they've been set as one --
+    they may not be the admin running this questionnaire (sir's call:
+    silently picking someone for this role without telling them is
+    confusing)."""
+    from .models_v2 import OrgProfile
+    from .slack_client import SlackApiError, _call
+
+    profile = OrgProfile.objects(team_id=team_id).first()
+    org_name = (profile.org_name if profile else "") or "your organization"
+    try:
+        dm = _call("conversations.open", bot_token, users=dept_head_user_id)
+        dm_channel_id = dm.get("channel", {}).get("id")
+        if dm_channel_id:
+            _call(
+                "chat.postMessage",
+                bot_token,
+                channel=dm_channel_id,
+                blocks=[
+                    {
+                        "type": "section",
+                        "text": {
+                            "type": "mrkdwn",
+                            "text": f":bust_in_silhouette: You've been set as the *Department head* for {org_name}'s Business Continuity Plan (BIA).",
+                        },
+                    },
+                ],
+                text=f"You've been set as the Department head for {org_name}'s Business Continuity Plan (BIA).",
+            )
+    except SlackApiError:
+        logger.exception("Couldn't DM the dept head notification to %s", dept_head_user_id)
 
 
 # ---------- step 2: activities (real Name/Description fields, 1+ rows per
