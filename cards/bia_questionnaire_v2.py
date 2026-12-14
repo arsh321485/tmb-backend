@@ -241,14 +241,14 @@ def build_department_card(q, bot_token: str = "") -> dict:
     not immediately throw a popup at you)."""
     from django.conf import settings
 
-    from .department_card_image import get_department_card_image_url
+    from .department_card_image import get_department_card_image_url, get_department_empty_card_image_url
 
     ctx = q.context or {}
     blocks = [build_bcp_subnav_v2("department")]
 
     if not ctx:
-        blocks.append({"type": "header", "text": {"type": "plain_text", "text": ":office: Department context", "emoji": True}})
-        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "Not filled in yet."}})
+        image_url = get_department_empty_card_image_url(settings.BACKEND_URL)
+        blocks.append({"type": "image", "image_url": image_url, "alt_text": "Department context -- not filled in yet"})
     else:
         dept_head = ctx.get("dept_head") or "not set"
         if ctx.get("dept_head_user_id") and bot_token:

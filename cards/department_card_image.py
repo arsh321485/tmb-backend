@@ -176,3 +176,55 @@ def get_department_card_image_url(backend_url: str, fields: list[tuple[str, str]
     if not path.exists():
         cache_write(path, render_department_card_image(fields))
     return f"{backend_url}/assets/generated/{filename}"
+
+
+def render_department_empty_card_image() -> bytes:
+    """Shown before Department context has ever been filled in --
+    same red-accent-title + bordered-card template as the filled-in
+    version, instead of a plain Slack header+text message."""
+    width = 1200
+    pad = 56
+    title_h = 56
+    gap = 24
+    footer_h = 10
+    box_h = 170
+    icon_size = 48
+
+    height = pad + title_h + gap + box_h + pad + footer_h
+
+    img = Image.new("RGB", (width, height), BG)
+    draw = ImageDraw.Draw(img)
+
+    y = pad
+    title_font = font(True, 40)
+    prefix = "Department "
+    draw.text((pad, y), prefix, font=title_font, fill=INK)
+    draw.text((pad + draw.textlength(prefix, font=title_font), y), "context", font=title_font, fill=BRAND_RED)
+    y += title_h + gap
+
+    draw.rounded_rectangle([pad, y, width - pad, y + box_h], radius=14, fill=CARD_BG, outline=CARD_BORDER, width=2)
+    icon_x, icon_y = pad + (width - pad * 2) // 2 - icon_size // 2, y + 36
+    draw.rounded_rectangle([icon_x, icon_y, icon_x + icon_size, icon_y + icon_size], radius=12, fill=_ICON_BG)
+    _draw_doc_icon(draw, icon_x, icon_y, icon_size)
+
+    msg = "Not filled in yet"
+    msg_font = font(True, 24)
+    msg_tw = draw.textlength(msg, font=msg_font)
+    draw.text((pad + (width - pad * 2) // 2 - msg_tw / 2, icon_y + icon_size + 20), msg, font=msg_font, fill=MUTED)
+
+    y += box_h
+
+    draw_footer_bar(draw, width, height, footer_h)
+
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def get_department_empty_card_image_url(backend_url: str) -> str:
+    key = hashlib.sha1(_TEMPLATE_VERSION.encode("utf-8")).hexdigest()[:20]
+    filename = f"deptcontextempty_{key}.png"
+    path = GENERATED_DIR / filename
+    if not path.exists():
+        cache_write(path, render_department_empty_card_image())
+    return f"{backend_url}/assets/generated/{filename}"
