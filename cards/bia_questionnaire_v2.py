@@ -226,7 +226,7 @@ def build_bcp_subnav_v2(active: str) -> dict:
     time (sir's call: once Department context was saved, its only
     button disappeared from the Activities screen for good, leaving no
     way back to edit it -- same problem would've hit Review too)."""
-    steps = [("Department", "department"), ("Activities", "activities"), ("Review", "review")]
+    steps = [("Department", "department"), ("Activities", "activities"), ("Review", "review"), ("Approval", "approval")]
     elements = []
     for label, step_id in steps:
         elements.append(
@@ -399,11 +399,17 @@ def build_review_card(q) -> dict:
     return {"blocks": blocks}
 
 
-def build_approval_card(q, for_dept_head: bool = False) -> dict:
+def build_approval_card(q, for_dept_head: bool = False, show_subnav: bool = False) -> dict:
     """The department head's copy (for_dept_head=True) is approve-only --
     no "Request changes" button -- so editing authority stays with the
     approver/admin alone and the two people can't send conflicting
-    changes-requests back and forth (sir's call)."""
+    changes-requests back and forth (sir's call).
+
+    show_subnav only applies when this card replaces the same
+    command-center message the person was already navigating
+    (Department/Activities/Review) -- a standalone DM (to a different
+    approver, or always to the dept head) never had that nav to begin
+    with, so it stays off there (sir's catch)."""
     from django.conf import settings
 
     from .approval_card_image import get_approval_card_image_url
@@ -414,10 +420,11 @@ def build_approval_card(q, for_dept_head: bool = False) -> dict:
     ]
     findings = [f for a in q.activities for f in _findings_for(a)]
     image_url = get_approval_card_image_url(settings.BACKEND_URL, lines, findings, for_dept_head)
-    blocks = [
-        {"type": "section", "text": {"type": "mrkdwn", "text": f"*Submitted by*\n<@{q.started_by_user_id}>"}},
-        {"type": "image", "image_url": image_url, "alt_text": "BIA ready for approval"},
-    ]
+    blocks = []
+    if show_subnav:
+        blocks.append(build_bcp_subnav_v2("approval"))
+    blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": f"*Submitted by*\n<@{q.started_by_user_id}>"}})
+    blocks.append({"type": "image", "image_url": image_url, "alt_text": "BIA ready for approval"})
     actions = [{"type": "button", "text": {"type": "plain_text", "text": ":white_check_mark: Approve", "emoji": True}, "action_id": "v2_bcp_dept_approve" if for_dept_head else "v2_bcp_approve", "style": "primary"}]
     if not for_dept_head:
         actions.append({"type": "button", "text": {"type": "plain_text", "text": "Request changes", "emoji": True}, "action_id": "v2_bcp_request_changes"})
@@ -1153,11 +1160,35 @@ def handle_review_submission(payload: dict, bot_token: str, user_id: str = "") -
             names = " and ".join(f"<@{u}>" for u in waiting_on)
             _push_update(bot_token_ws, channel_id, message_ts, {"blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": f":hourglass_flowing_sand: Submitted. Waiting on {names} to approve."}}]})
         else:
-            # No other admin -- the person who attested approves right here; append a note if a dept head also needs to approve.
-            card = build_approval_card(q)
-            if needs_dept_head:
-                card["blocks"].append({"type": "context", "elements": [{"type": "mrkdwn", "text": f"Also waiting on <@{q.context.get('dept_head_user_id', '')}> to approve as Department head."}]})
-            _push_update(bot_token_ws, channel_id, message_ts, card)
+            # No other admin -- the person who attested approves right here.
+            _push_update(bot_token_ws, channel_id, message_ts, build_approval_status_card(q))
+
+
+def build_approval_status_card(q) -> dict:
+    """The in-channel Approval screen -- reachable from the BCP subnav's
+    "Approval" tab, not just right after submitting (sir's catch: the
+    subnav had no way to get back to this screen once you clicked off
+    it). Three states: not submitted yet, awaiting approval(s) (with a
+    "waiting on" note if a dept head also still needs to sign off), or
+    already approved and published."""
+    if q.step not in ("approval", "approved") or not q.approver_user_id:
+        return {
+            "blocks": [
+                build_bcp_subnav_v2("approval"),
+                {"type": "section", "text": {"type": "mrkdwn", "text": "Not submitted for approval yet -- use *Finish & attest* on the Review tab first."}},
+            ]
+        }
+    if q.step == "approved":
+        return {
+            "blocks": [
+                build_bcp_subnav_v2("approval"),
+                {"type": "section", "text": {"type": "mrkdwn", "text": ":white_check_mark: Approved and published."}},
+            ]
+        }
+    card = build_approval_card(q, show_subnav=True)
+    if _dept_head_needs_approval(q) and not q.dept_head_approved_by_user_id:
+        card["blocks"].append({"type": "context", "elements": [{"type": "mrkdwn", "text": f"Also waiting on <@{q.context.get('dept_head_user_id', '')}> to approve as Department head."}]})
+    return card
 
 
 def _approver_for(team_id: str, exclude_user_id: str) -> str:

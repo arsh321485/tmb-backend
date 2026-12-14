@@ -1082,6 +1082,13 @@ def handle_block_action_v2(payload: dict) -> None:
         _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_review_card(q), "bia_upload"))
         return
 
+    if action_id == "v2_bcp_subnav__approval":
+        from . import bia_questionnaire_v2
+
+        q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
+        _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_approval_status_card(q), "bia_upload"))
+        return
+
     if action_id in ("v2_bcp_activities_next", "v2_bcp_activities_prev"):
         from . import bia_questionnaire_v2
 
