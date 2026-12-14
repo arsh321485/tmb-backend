@@ -596,13 +596,12 @@ def handle_context_submission(payload: dict, bot_token: str) -> None:
         "sites": _text_value(values, "sites")[:1000],
         "peak_periods": _text_value(values, "peak_periods")[:500],
     }
-    q.step = "activities"
     q.save()
 
     if dept_head_user_id and dept_head_user_id != previous_dept_head_user_id:
         _notify_dept_head(team_id, dept_head_user_id, bot_token)
 
-    _push_update(bot_token, meta.get("channel_id", ""), meta.get("message_ts", ""), build_activities_card(q))
+    _push_update(bot_token, meta.get("channel_id", ""), meta.get("message_ts", ""), build_department_card(q, bot_token))
 
 
 def _notify_dept_head(team_id: str, dept_head_user_id: str, bot_token: str) -> None:
