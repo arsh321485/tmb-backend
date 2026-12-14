@@ -277,16 +277,15 @@ def build_activities_card(q) -> dict:
 
     from .activities_card_image import get_activities_empty_card_image_url, get_activities_title_image_url
 
-    blocks = [
-        build_bcp_subnav_v2("activities"),
-        {"type": "image", "image_url": get_activities_title_image_url(settings.BACKEND_URL), "alt_text": "Your Activities"},
-    ]
+    blocks = [build_bcp_subnav_v2("activities")]
     if not q.context:
+        blocks.append({"type": "image", "image_url": get_activities_title_image_url(settings.BACKEND_URL), "alt_text": "Your Activities"})
         blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "First, tell us about your department."}})
         blocks.append({"type": "actions", "elements": [{"type": "button", "text": {"type": "plain_text", "text": "Department context", "emoji": True}, "action_id": "v2_bcp_context_open", "style": "primary"}]})
         return {"blocks": blocks}
 
     if q.activities:
+        blocks.append({"type": "image", "image_url": get_activities_title_image_url(settings.BACKEND_URL), "alt_text": "Your Activities"})
         for i, a in enumerate(q.activities):
             mark = ":white_check_mark:" if _activity_complete(a) else ":hourglass_flowing_sand:"
             text = f"{mark} *{i + 1}. {a.get('name', '')}* -- {a.get('description', '')}".rstrip(" -")
@@ -303,6 +302,10 @@ def build_activities_card(q) -> dict:
                 }
             )
     else:
+        # Title + empty-state box in one combined image here (unlike the
+        # activities-exist branch above) -- there's no real Slack block
+        # right under it to visually anchor to, so a separate title
+        # image would leave it floating apart from its own box.
         image_url = get_activities_empty_card_image_url(settings.BACKEND_URL, MAX_ACTIVITIES)
         blocks.append({"type": "image", "image_url": image_url, "alt_text": "No activities added yet"})
 
