@@ -1047,6 +1047,19 @@ def handle_resources_submission(payload: dict, bot_token: str) -> None:
 
 
 def open_review_attest_modal(trigger_id: str, q, bot_token: str, channel_id: str = "", message_ts: str = "") -> None:
+    # Department head review happens AFTER this submission (she gets
+    # her own Approve card once you submit), not before it -- wording
+    # must say so, not claim a review that hasn't happened yet (sir's
+    # catch: the old copy, ported from the reference project's
+    # before-submission review model, was just flat wrong here).
+    dept_head_user_id = (q.context or {}).get("dept_head_user_id", "")
+    dept_head_name = (q.context or {}).get("dept_head", "") or "your department head"
+    if dept_head_user_id:
+        hint = f"I confirm this is accurate to the best of my knowledge. It will then be sent to {dept_head_name} for their approval."
+        description = f"To the best of my knowledge -- sent to {dept_head_name} to approve next"
+    else:
+        hint = "I confirm this is accurate to the best of my knowledge."
+        description = "To the best of my knowledge"
     view = {
         "type": "modal",
         "callback_id": CALLBACK_ID_REVIEW,
@@ -1059,14 +1072,14 @@ def open_review_attest_modal(trigger_id: str, q, bot_token: str, channel_id: str
                 "type": "input",
                 "block_id": "attest",
                 "label": {"type": "plain_text", "text": "Confirmation"},
-                "hint": {"type": "plain_text", "text": "I confirm this is accurate to the best of my knowledge and was reviewed with my department head."},
+                "hint": {"type": "plain_text", "text": hint},
                 "element": {
                     "type": "checkboxes",
                     "action_id": "value",
                     "options": [
                         {
                             "text": {"type": "plain_text", "text": "I confirm this BIA is accurate"},
-                            "description": {"type": "plain_text", "text": "To the best of my knowledge, reviewed with my department head"},
+                            "description": {"type": "plain_text", "text": description},
                             "value": "true",
                         }
                     ],
