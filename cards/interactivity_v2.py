@@ -1115,7 +1115,8 @@ def handle_block_action_v2(payload: dict) -> None:
         q.save()
         for_dept_head = current_user_id == q.context.get("dept_head_user_id", "") and current_user_id != q.approver_user_id
         show_subnav = current_user_id == q.approver_user_id == q.attested_by_user_id
-        _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_approval_card(q, for_dept_head=for_dept_head, show_subnav=show_subnav), "bia_upload"))
+        card = bia_questionnaire_v2.build_approval_card(q, for_dept_head=for_dept_head, show_subnav=show_subnav)
+        _replace_message(response_url, with_nav_bar_v2(card, "bia_upload") if show_subnav else card)
         return
 
     if action_id == "v2_bcp_activity_add_open":
@@ -1181,12 +1182,20 @@ def handle_block_action_v2(payload: dict) -> None:
         q.approved_by_user_id = current_user_id
         q.approved_at = datetime.datetime.utcnow()
         q.save()
+        # Only wrap with the command-center top nav bar when this click
+        # came from the in-channel card the approver was already
+        # navigating (self-case). A DM'd copy -- to a genuinely
+        # different approver, or always to the dept head -- never had
+        # that nav to begin with, so showing it there is confusing/
+        # inappropriate for someone who isn't an admin (sir's catch).
+        in_channel = current_user_id == q.approver_user_id == q.attested_by_user_id
+        wrap = (lambda c: with_nav_bar_v2(c, "bia_upload")) if in_channel else (lambda c: c)
         if bia_questionnaire_v2._dept_head_needs_approval(q) and not q.dept_head_approved_by_user_id:
             dept_head_user_id = q.context.get("dept_head_user_id", "")
-            _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_bia_status_card("Approved by you", waiting_on=[dept_head_user_id]), "bia_upload"))
+            _replace_message(response_url, wrap(bia_questionnaire_v2.build_bia_status_card("Approved by you", waiting_on=[dept_head_user_id])))
             return
         bia_questionnaire_v2.approve_and_publish(q, current_user_id)
-        _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_bia_status_card("Approved and published", done=True), "bia_upload"))
+        _replace_message(response_url, wrap(bia_questionnaire_v2.build_bia_status_card("Approved and published", done=True)))
         return
 
     if action_id == "v2_bcp_dept_approve":
@@ -1197,11 +1206,14 @@ def handle_block_action_v2(payload: dict) -> None:
         q.dept_head_approved_by_user_id = current_user_id
         q.dept_head_approved_at = datetime.datetime.utcnow()
         q.save()
+        # The dept head's click is always on her own standalone DM --
+        # never the command-center message -- so never add the admin
+        # top nav bar here (sir's catch, same reasoning as above).
         if not q.approved_by_user_id:
-            _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_bia_status_card("Approved by you", waiting_on=[q.approver_user_id]), "bia_upload"))
+            _replace_message(response_url, bia_questionnaire_v2.build_bia_status_card("Approved by you", waiting_on=[q.approver_user_id]))
             return
         bia_questionnaire_v2.approve_and_publish(q, q.approved_by_user_id)
-        _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_bia_status_card("Approved and published", done=True), "bia_upload"))
+        _replace_message(response_url, bia_questionnaire_v2.build_bia_status_card("Approved and published", done=True))
         return
 
     if action_id == "v2_draft_review_open":
