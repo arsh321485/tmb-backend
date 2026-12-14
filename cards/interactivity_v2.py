@@ -1204,15 +1204,6 @@ def handle_block_action_v2(payload: dict) -> None:
         _replace_message(response_url, with_nav_bar_v2({"blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": ":white_check_mark: Approved and published."}}]}, "bia_upload"))
         return
 
-    if action_id == "v2_bcp_request_changes":
-        from . import bia_questionnaire_v2
-
-        q = bia_questionnaire_v2._get_or_create(slack_team_id)
-        q.step = "activities"
-        q.save()
-        _replace_message(response_url, with_nav_bar_v2({"blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": ":leftwards_arrow_with_hook: Sent back for changes."}}]}, "bia_upload"))
-        return
-
     if action_id == "v2_draft_review_open":
         from .bia_upload_v2_data import _latest_plan
         from .draft_confirmation_modal_v2 import open_modal

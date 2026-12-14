@@ -409,9 +409,8 @@ def build_review_card(q) -> dict:
 
 def build_approval_card(q, for_dept_head: bool = False, show_subnav: bool = False) -> dict:
     """The department head's copy (for_dept_head=True) is approve-only --
-    no "Request changes" button -- so editing authority stays with the
-    approver/admin alone and the two people can't send conflicting
-    changes-requests back and forth (sir's call).
+    no approver-only "Request changes" button -- that option was removed
+    entirely (sir's call), so Approve is the only action here now.
 
     show_subnav only applies when this card replaces the same
     command-center message the person was already navigating
@@ -452,8 +451,6 @@ def build_approval_card(q, for_dept_head: bool = False, show_subnav: bool = Fals
         blocks.append({"type": "actions", "elements": pager_elements})
         blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": f"Page {current_page + 1} of {total_pages} — {APPROVAL_PAGE_SIZE} activities per page"}]})
     actions = [{"type": "button", "text": {"type": "plain_text", "text": ":white_check_mark: Approve", "emoji": True}, "action_id": "v2_bcp_dept_approve" if for_dept_head else "v2_bcp_approve", "style": "primary"}]
-    if not for_dept_head:
-        actions.append({"type": "button", "text": {"type": "plain_text", "text": "Request changes", "emoji": True}, "action_id": "v2_bcp_request_changes"})
     blocks.append({"type": "actions", "elements": actions})
     return {"blocks": blocks}
 
