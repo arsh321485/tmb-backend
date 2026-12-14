@@ -1082,6 +1082,15 @@ def handle_block_action_v2(payload: dict) -> None:
         _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_review_card(q), "bia_upload"))
         return
 
+    if action_id in ("v2_bcp_activities_next", "v2_bcp_activities_prev"):
+        from . import bia_questionnaire_v2
+
+        q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
+        q.activities_page = q.activities_page + 1 if action_id == "v2_bcp_activities_next" else max(0, q.activities_page - 1)
+        q.save()
+        _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_activities_card(q), "bia_upload"))
+        return
+
     if action_id == "v2_bcp_activity_add_open":
         from . import bia_questionnaire_v2
 

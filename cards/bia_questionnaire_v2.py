@@ -52,6 +52,7 @@ CALLBACK_ID_RESOURCES = "v2_bcp_resources_modal"
 CALLBACK_ID_REVIEW = "v2_bcp_review_modal"
 
 MAX_ACTIVITIES = 8
+ACTIVITIES_PAGE_SIZE = 4
 
 # Times in minutes, 'never' = doesn't reach that level within 30 days -- exact scale from questionnaire.js's TIME_POINTS.
 TIME_POINTS = [
@@ -286,7 +287,13 @@ def build_activities_card(q) -> dict:
 
     if q.activities:
         blocks.append({"type": "image", "image_url": get_activities_title_image_url(settings.BACKEND_URL), "alt_text": "Your Activities"})
-        for i, a in enumerate(q.activities):
+
+        total_pages = max(1, (len(q.activities) + ACTIVITIES_PAGE_SIZE - 1) // ACTIVITIES_PAGE_SIZE)
+        current_page = max(0, min(q.activities_page, total_pages - 1))
+        start = current_page * ACTIVITIES_PAGE_SIZE
+        page_items = list(enumerate(q.activities))[start : start + ACTIVITIES_PAGE_SIZE]
+
+        for i, a in page_items:
             mark = ":white_check_mark:" if _activity_complete(a) else ":hourglass_flowing_sand:"
             text = f"{mark} *{i + 1}. {a.get('name', '')}* -- {a.get('description', '')}".rstrip(" -")
             blocks.append(
@@ -301,6 +308,19 @@ def build_activities_card(q) -> dict:
                     },
                 }
             )
+
+        if total_pages > 1:
+            # No real "disabled" state on a Slack button -- hide
+            # Previous on the first page and Next on the last instead
+            # of showing one that would otherwise wrap back around
+            # (same fix as the BIA-services pager elsewhere).
+            pager_elements = []
+            if current_page > 0:
+                pager_elements.append({"type": "button", "text": {"type": "plain_text", "text": "← Previous", "emoji": True}, "action_id": "v2_bcp_activities_prev"})
+            if current_page < total_pages - 1:
+                pager_elements.append({"type": "button", "text": {"type": "plain_text", "text": "Next →", "emoji": True}, "action_id": "v2_bcp_activities_next"})
+            blocks.append({"type": "actions", "elements": pager_elements})
+            blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": f"Page {current_page + 1} of {total_pages} — {ACTIVITIES_PAGE_SIZE} activities per page"}]})
     else:
         # Title + empty-state box in one combined image here (unlike the
         # activities-exist branch above) -- there's no real Slack block
