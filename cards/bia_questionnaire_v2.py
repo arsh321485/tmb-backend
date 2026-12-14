@@ -426,17 +426,17 @@ def build_approval_card(q, for_dept_head: bool = False, show_subnav: bool = Fals
 
     from .approval_card_image import get_approval_card_image_url
 
-    all_lines = [
-        f"{a.get('name', '')}  MTPD {_time_label(a.get('mtpd_minutes'))} · RTO {_time_label(a.get('recovery', {}).get('rto_minutes'))} · Tier {a.get('tier')}"
+    all_activities = [
+        (a.get("name", ""), f"MTPD {_time_label(a.get('mtpd_minutes'))} · RTO {_time_label(a.get('recovery', {}).get('rto_minutes'))} · Tier {a.get('tier')}")
         for a in q.activities
     ]
 
-    total_pages = max(1, (len(all_lines) + APPROVAL_PAGE_SIZE - 1) // APPROVAL_PAGE_SIZE)
+    total_pages = max(1, (len(all_activities) + APPROVAL_PAGE_SIZE - 1) // APPROVAL_PAGE_SIZE)
     current_page = max(0, min(q.approval_page, total_pages - 1))
     start = current_page * APPROVAL_PAGE_SIZE
-    page_lines = all_lines[start : start + APPROVAL_PAGE_SIZE]
+    page_activities = all_activities[start : start + APPROVAL_PAGE_SIZE]
 
-    image_url = get_approval_card_image_url(settings.BACKEND_URL, page_lines, for_dept_head)
+    image_url = get_approval_card_image_url(settings.BACKEND_URL, page_activities, for_dept_head)
     blocks = []
     if show_subnav:
         blocks.append(build_bcp_subnav_v2("approval"))
