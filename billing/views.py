@@ -147,4 +147,18 @@ def checkout_session_info(request):
     # __getattr__ (it isn't a real dict), so use item access instead --
     # confirmed live: session.metadata.get(...) raises AttributeError.
     team_id = session.metadata["team_id"] if session.metadata and "team_id" in session.metadata else ""
-    return JsonResponse({"team_id": team_id, "paid": session.payment_status == "paid"})
+
+    # Without this, "Open Slack" only opens the workspace generally --
+    # Slack then shows whatever channel the user had open last (e.g. the
+    # private #testmyplan-pricing paywall channel they were just looking
+    # at), not the real #testmyplan-command-center (sir's catch: paying
+    # looked like it dropped them back on pricing). Point the deep link
+    # at the command-center channel directly once it exists.
+    channel_id = ""
+    if team_id:
+        from workspaces.models import Workspace
+
+        workspace = Workspace.objects(team_id=team_id).first()
+        channel_id = (workspace.new_design_preview_channel_id if workspace else "") or ""
+
+    return JsonResponse({"team_id": team_id, "channel_id": channel_id, "paid": session.payment_status == "paid"})
