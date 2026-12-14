@@ -273,9 +273,13 @@ def build_department_card(q, bot_token: str = "") -> dict:
 
 
 def build_activities_card(q) -> dict:
+    from django.conf import settings
+
+    from .activities_card_image import get_activities_empty_card_image_url, get_activities_title_image_url
+
     blocks = [
         build_bcp_subnav_v2("activities"),
-        {"type": "header", "text": {"type": "plain_text", "text": ":clipboard: Activities", "emoji": True}},
+        {"type": "image", "image_url": get_activities_title_image_url(settings.BACKEND_URL), "alt_text": "Your Activities"},
     ]
     if not q.context:
         blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "First, tell us about your department."}})
@@ -299,7 +303,8 @@ def build_activities_card(q) -> dict:
                 }
             )
     else:
-        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "No activities added yet. Add the activities your department performs that deliver its products or services (up to 8)."}})
+        image_url = get_activities_empty_card_image_url(settings.BACKEND_URL, MAX_ACTIVITIES)
+        blocks.append({"type": "image", "image_url": image_url, "alt_text": "No activities added yet"})
 
     elements = []
     if len(q.activities) < MAX_ACTIVITIES:
