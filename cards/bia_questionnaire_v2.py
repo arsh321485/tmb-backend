@@ -380,6 +380,13 @@ def build_review_card(q) -> dict:
         build_bcp_subnav_v2("review"),
         {"type": "image", "image_url": image_url, "alt_text": "Review and submit"},
     ]
+    findings = [f for a in q.activities for f in _findings_for(a)]
+    if findings:
+        # Shown here, before Finish & attest, instead of on the later
+        # Approval card -- this is the point where it's still easy to
+        # go fix the underlying activity (Resources/Recovery step) and
+        # come back, not after you've already submitted (sir's call).
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "*Early policy checks*\n" + "\n".join(f":warning: {f}" for f in findings)}})
     if total_pages > 1:
         pager_elements = []
         if current_page > 0:
@@ -409,7 +416,12 @@ def build_approval_card(q, for_dept_head: bool = False, show_subnav: bool = Fals
     command-center message the person was already navigating
     (Department/Activities/Review) -- a standalone DM (to a different
     approver, or always to the dept head) never had that nav to begin
-    with, so it stays off there (sir's catch)."""
+    with, so it stays off there (sir's catch).
+
+    Data-only -- no Early policy checks here (sir's call: those now
+    show on the Review card instead, before Finish & attest, while
+    it's still easy to go fix the underlying activity and resubmit;
+    repeating them here, after submission, was too late to act on)."""
     from django.conf import settings
 
     from .approval_card_image import get_approval_card_image_url
@@ -418,8 +430,7 @@ def build_approval_card(q, for_dept_head: bool = False, show_subnav: bool = Fals
         f"{a.get('name', '')}  MTPD {_time_label(a.get('mtpd_minutes'))} · RTO {_time_label(a.get('recovery', {}).get('rto_minutes'))} · Tier {a.get('tier')}"
         for a in q.activities
     ]
-    findings = [f for a in q.activities for f in _findings_for(a)]
-    image_url = get_approval_card_image_url(settings.BACKEND_URL, lines, findings, for_dept_head)
+    image_url = get_approval_card_image_url(settings.BACKEND_URL, lines, for_dept_head)
     blocks = []
     if show_subnav:
         blocks.append(build_bcp_subnav_v2("approval"))
