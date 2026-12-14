@@ -6,9 +6,15 @@ answering real questions, right here in Slack, is faster and
 trustworthy). Faithfully ported from the standalone bia-capture
 reference project's engine.js/questionnaire.js/slack.js -- same step
 sequence (Context -> Activities -> per-activity Impact -> Recovery ->
-Resources -> Review&attest -> Champion approval -> Coordinator
-countersign), same scales, categories, MTPD/tier derivation and early
-policy checks.
+Resources -> Review&attest -> Approval), same scales, categories,
+MTPD/tier derivation and early policy checks.
+
+Collapsed the reference's two-stage Champion-approve-then-Coordinator
+-countersign sign-off into one single Approve step (sir's call: this
+app models one respondent per workspace, so the "two different people"
+premise behind a review stage plus a separate attestation stage rarely
+holds here -- when they're the same admin the old code already skipped
+straight to countersign anyway, so the second stage was dead weight).
 
 Adapted (not simplified) because of real platform/app constraints:
 - No admin "dispatch" step with department/recipient/due-date picking:
@@ -368,7 +374,7 @@ def build_review_card(q) -> dict:
     start = current_page * ACTIVITIES_PAGE_SIZE
     page_lines = all_lines[start : start + ACTIVITIES_PAGE_SIZE]
 
-    subtitle = "Check the summary below. After you submit, your BCM Champion reviews it and the Coordinator countersigns."
+    subtitle = "Check the summary below. After you submit, it needs one approval to finish and send it to your Threat Profile."
     image_url = get_review_card_image_url(settings.BACKEND_URL, subtitle, page_lines)
     blocks = [
         build_bcp_subnav_v2("review"),
@@ -393,7 +399,7 @@ def build_review_card(q) -> dict:
     return {"blocks": blocks}
 
 
-def build_champion_approval_card(q) -> dict:
+def build_approval_card(q) -> dict:
     lines = [
         f"*{a.get('name', '')}*  MTPD {_time_label(a.get('mtpd_minutes'))} · RTO {_time_label(a.get('recovery', {}).get('rto_minutes'))} · Tier {a.get('tier')}"
         for a in q.activities
@@ -410,27 +416,12 @@ def build_champion_approval_card(q) -> dict:
         {
             "type": "actions",
             "elements": [
-                {"type": "button", "text": {"type": "plain_text", "text": ":white_check_mark: Approve", "emoji": True}, "action_id": "v2_bcp_champion_approve", "style": "primary"},
-                {"type": "button", "text": {"type": "plain_text", "text": "Request changes", "emoji": True}, "action_id": "v2_bcp_champion_changes"},
+                {"type": "button", "text": {"type": "plain_text", "text": ":white_check_mark: Approve", "emoji": True}, "action_id": "v2_bcp_approve", "style": "primary"},
+                {"type": "button", "text": {"type": "plain_text", "text": "Request changes", "emoji": True}, "action_id": "v2_bcp_request_changes"},
             ],
         }
     )
     return {"blocks": blocks}
-
-
-def build_countersign_card(q) -> dict:
-    return {
-        "blocks": [
-            {"type": "header", "text": {"type": "plain_text", "text": ":pencil2: Countersign", "emoji": True}},
-            {"type": "section", "text": {"type": "mrkdwn", "text": "Your BCM Champion approved this BIA. Countersign to finish and send it to your Threat Profile."}},
-            {
-                "type": "actions",
-                "elements": [
-                    {"type": "button", "text": {"type": "plain_text", "text": ":white_check_mark: Countersign", "emoji": True}, "action_id": "v2_bcp_countersign", "style": "primary"},
-                ],
-            },
-        ]
-    }
 
 
 # ---------- modal plumbing ----------
@@ -1063,7 +1054,7 @@ def handle_review_submission(payload: dict, bot_token: str, user_id: str = "") -
     q.assumptions = _text_value(values, "assumptions")[:1000]
     q.attested_by_user_id = (payload.get("user") or {}).get("id") or user_id
     q.attested_at = datetime.datetime.utcnow()
-    q.step = "champion_approval"
+    q.step = "approval"
     q.save()
 
     from .slack_client import SlackApiError, _call
@@ -1074,33 +1065,35 @@ def handle_review_submission(payload: dict, bot_token: str, user_id: str = "") -
     ws = Workspace.objects(team_id=team_id).first()
     bot_token_ws = ws.bot_token if ws else bot_token
     if bot_token_ws:
-        champion = _champion_for(team_id, q.attested_by_user_id)
-        if champion:
-            q.champion_user_id = champion
+        approver = _approver_for(team_id, q.attested_by_user_id)
+        if approver:
+            q.approver_user_id = approver
             q.save()
             try:
-                dm = _call("conversations.open", bot_token_ws, users=champion)
+                dm = _call("conversations.open", bot_token_ws, users=approver)
                 dm_channel_id = dm.get("channel", {}).get("id")
                 if dm_channel_id:
-                    _call("chat.postMessage", bot_token_ws, channel=dm_channel_id, **build_champion_approval_card(q))
+                    _call("chat.postMessage", bot_token_ws, channel=dm_channel_id, **build_approval_card(q))
             except SlackApiError:
-                logger.exception("Couldn't DM BIA champion approval card to %s", champion)
-            _push_update(bot_token_ws, channel_id, message_ts, {"blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": f":hourglass_flowing_sand: Submitted. Waiting on <@{champion}> to approve as BCM Champion."}}]})
+                logger.exception("Couldn't DM BIA approval card to %s", approver)
+            _push_update(bot_token_ws, channel_id, message_ts, {"blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": f":hourglass_flowing_sand: Submitted. Waiting on <@{approver}> to approve."}}]})
         else:
-            # No other admin to act as Champion -- skip straight to countersign, same fallback engine.js
-            # uses when `eligible` champions is empty (coordinator-as-approver covers both stages).
-            _push_update(bot_token_ws, channel_id, message_ts, build_countersign_card(q))
+            # No other admin to approve -- same person who attested approves, right here.
+            q.approver_user_id = q.attested_by_user_id
+            q.save()
+            _push_update(bot_token_ws, channel_id, message_ts, build_approval_card(q))
 
 
-def _champion_for(team_id: str, exclude_user_id: str) -> str:
-    """The BCM Champion is modeled as the workspace's first admin
-    (same `get_first_admin` every other escalation in this app already
-    routes to) -- this app has no per-department Champion concept (see
-    module docstring)."""
+def _approver_for(team_id: str, exclude_user_id: str) -> str:
+    """The approver is modeled as the workspace's first admin (same
+    `get_first_admin` every other escalation in this app already routes
+    to) -- a different admin if one exists, otherwise the person who
+    attested approves their own submission (see module docstring: one
+    respondent per workspace, no separate reviewer role to model)."""
     from workspaces.models import get_first_admin
 
-    champion = get_first_admin(team_id)
-    return champion if champion and champion != exclude_user_id else ""
+    admin = get_first_admin(team_id)
+    return admin if admin and admin != exclude_user_id else ""
 
 
 # ---------- completion: feed the existing Threat Profile pipeline ----------
@@ -1142,7 +1135,7 @@ def _build_summary_docx(q) -> bytes:
     return buf.getvalue()
 
 
-def countersign_and_publish(q) -> None:
+def approve_and_publish(q, approved_by_user_id: str) -> None:
     """Writes the finished BIA into a real Plan, same fields the
     AI-draft/upload paths use, so Approve / Threat Profile keep working
     unmodified downstream."""
@@ -1164,6 +1157,7 @@ def countersign_and_publish(q) -> None:
     plan.resilience_map_status = "approved"
     plan.save()
 
-    q.countersigned_at = datetime.datetime.utcnow()
-    q.step = "countersigned"
+    q.approved_by_user_id = approved_by_user_id
+    q.approved_at = datetime.datetime.utcnow()
+    q.step = "approved"
     q.save()
