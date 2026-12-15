@@ -1190,6 +1190,13 @@ def handle_block_action_v2(payload: dict) -> None:
         # inappropriate for someone who isn't an admin (sir's catch).
         in_channel = current_user_id == q.approver_user_id == q.attested_by_user_id
         wrap = (lambda c: with_nav_bar_v2(c, "bia_upload")) if in_channel else (lambda c: c)
+        # Remembered so that, once the dept head approves separately
+        # (on her own DM, nowhere near this message), that click can
+        # still reach back and refresh THIS message too -- otherwise it
+        # was stuck on "Waiting on <dept head>" forever until the admin
+        # happened to manually refresh it (sir's catch).
+        if in_channel and slack_team_id and top_channel_id and top_message_ts:
+            persistence_v2.save_bia_upload_card_location(slack_team_id, top_channel_id, top_message_ts)
         if bia_questionnaire_v2._dept_head_needs_approval(q) and not q.dept_head_approved_by_user_id:
             dept_head_user_id = q.context.get("dept_head_user_id", "")
             _replace_message(response_url, wrap(bia_questionnaire_v2.build_bia_status_card("Approved by you", waiting_on=[dept_head_user_id])))
@@ -1214,6 +1221,17 @@ def handle_block_action_v2(payload: dict) -> None:
             return
         bia_questionnaire_v2.approve_and_publish(q, q.approved_by_user_id)
         _replace_message(response_url, bia_questionnaire_v2.build_bia_status_card("Approved and published", done=True))
+        # The approver's own message (wherever it's actually sitting --
+        # the admin's in-channel card, most commonly) was left showing
+        # "Waiting on <dept head>" -- push the real outcome there too
+        # instead of leaving it stale until someone happens to re-open it.
+        if slack_team_id:
+            location = persistence_v2.load_bia_upload_card_location(slack_team_id)
+            if location.get("channel_id") and location.get("message_ts"):
+                bia_questionnaire_v2._push_update(
+                    bot_token, location["channel_id"], location["message_ts"],
+                    bia_questionnaire_v2.build_bia_status_card("Approved and published", done=True),
+                )
         return
 
     if action_id == "v2_draft_review_open":
