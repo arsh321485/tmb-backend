@@ -353,6 +353,24 @@ def build_activities_card(q) -> dict:
     elif q.activities:
         elements.append({"type": "button", "text": {"type": "plain_text", "text": "→ Review and submit", "emoji": True}, "action_id": "v2_bcp_review_open", "style": "primary"})
     blocks.append({"type": "actions", "elements": elements})
+    if not_assessed:
+        # Without this, the one-step-at-a-time button (Assess impact ->
+        # Recovery -> Resources, same cycle repeating per activity) reads
+        # as if that's the whole flow -- easy to assume you're stuck or
+        # done after just one step. Spell out there's a fixed 3-step
+        # sequence per activity, and "Review and submit" only shows up
+        # once every activity has been through all three (sir's catch).
+        blocks.append(
+            {
+                "type": "context",
+                "elements": [
+                    {
+                        "type": "mrkdwn",
+                        "text": "Each activity needs Impact, Recovery, and Resources filled in. Once every activity shows :white_check_mark:, you'll get the *Review and submit* button here.",
+                    }
+                ],
+            }
+        )
     return {"blocks": blocks}
 
 
