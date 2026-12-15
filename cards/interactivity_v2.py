@@ -1202,7 +1202,16 @@ def handle_block_action_v2(payload: dict) -> None:
             _replace_message(response_url, wrap(bia_questionnaire_v2.build_bia_status_card("Approved by you", waiting_on=[dept_head_user_id])))
             return
         bia_questionnaire_v2.approve_and_publish(q, current_user_id)
-        _replace_message(response_url, wrap(bia_questionnaire_v2.build_bia_status_card("Approved and published", done=True)))
+        if in_channel:
+            # The real BIA Upload & Analysis results screen (services/
+            # RTO table, "Continue to Threat Profile") now has a real
+            # Plan to show -- approve_and_publish just created it. A bare
+            # "Approved and published" status card was a dead end with
+            # nowhere to go next (sir's catch); show the real next step
+            # directly instead of making the admin click back into it.
+            _redraw_bia_upload(response_url, slack_team_id, top_channel_id, top_message_ts, current_user_id, bot_token)
+        else:
+            _replace_message(response_url, wrap(bia_questionnaire_v2.build_bia_status_card("Approved and published", done=True)))
         return
 
     if action_id == "v2_bcp_dept_approve":
@@ -1228,9 +1237,15 @@ def handle_block_action_v2(payload: dict) -> None:
         if slack_team_id:
             location = persistence_v2.load_bia_upload_card_location(slack_team_id)
             if location.get("channel_id") and location.get("message_ts"):
+                from .bia_upload_v2_data import build_bia_upload_card
+
+                # Same real results screen as the self-approve case above,
+                # not the dead-end status card -- there's a real Plan to
+                # show now, with "Continue to Threat Profile" as the next
+                # step, rather than leaving the admin to click back in.
                 bia_questionnaire_v2._push_update(
                     bot_token, location["channel_id"], location["message_ts"],
-                    bia_questionnaire_v2.build_bia_status_card("Approved and published", done=True),
+                    build_bia_upload_card(slack_team_id, q.approver_user_id, bot_token),
                 )
         return
 
