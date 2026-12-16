@@ -293,9 +293,8 @@ def build_admins_card(state: dict, people: list, current_user_id: str, entitled_
         )
         for mod in toggleable
     ]
-    footer_note = "RTO, RPO and MTPOD apply in every module the moment containment takes a system offline."
     image_url = get_module_select_card_image_url(
-        settings.BACKEND_URL, image_modules, picked_count, len(toggleable), footer_note, single_module=len(toggleable) <= 1
+        settings.BACKEND_URL, image_modules, picked_count, len(toggleable), "", single_module=len(toggleable) <= 1
     )
     ot_addon_block = _ot_addon_upgrade_block(team_id)
 
