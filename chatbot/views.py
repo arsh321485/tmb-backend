@@ -37,7 +37,7 @@ SLACK_AUTHORIZE_URL = "https://slack.com/oauth/v2/authorize"
 SLACK_TOKEN_URL = "https://slack.com/api/oauth.v2.access"
 
 _INTRO_TEXT = (
-    "\U0001F44B Hello, I'm TestMyPlanAssistant -- your assistant for live "
+    "\U0001F44B Hello, I'm TestMyPlanAgent -- your assistant for live "
     "drill status and queries.\n\n"
     "You may ask questions such as:\n"
     "• \"What is the current status of the drill?\"\n"
@@ -50,7 +50,7 @@ _INTRO_TEXT = (
 
 def send_intro_dm(team_id: str, slack_user_id: str) -> bool:
     """
-    DMs the "Hello, I'm TestMyPlanAssistant" intro to one person on this
+    DMs the "Hello, I'm TestMyPlanAgent" intro to one person on this
     team, if this app is installed there and that person hasn't already
     gotten it (installer gets it from chatbot_callback; everyone added
     to a team/role afterwards gets it from here instead, since only the
@@ -570,7 +570,7 @@ def _generate_answer(knowledge: dict, question: str) -> str | None:
         f"they are, as plainly as stating a fact."
     )
     system = (
-        "You are TestMyPlanAssistant, a plain-English assistant for TestMyPlan, "
+        "You are TestMyPlanAgent, a plain-English assistant for TestMyPlan, "
         "an incident-response drill and business-continuity planning tool. "
         "Answer whatever the person actually asked -- about a live or past "
         "drill, their organisation's profile, threat profile, resilience map, "

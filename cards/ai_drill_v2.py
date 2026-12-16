@@ -266,7 +266,7 @@ def build_run_status_card(run: AIExerciseRun, scenario: GeneratedScenario) -> di
         if settings.SLACK_CHATBOT_APP_ID:
             section["accessory"] = {
                 "type": "button",
-                "text": {"type": "plain_text", "text": "Open TestMyPlanAssistant", "emoji": True},
+                "text": {"type": "plain_text", "text": "Open TestMyPlanAgent", "emoji": True},
                 "url": f"https://slack.com/app_redirect?app={settings.SLACK_CHATBOT_APP_ID}&team={run.team_id}",
                 "action_id": "v2_open_chatbot_app",
             }

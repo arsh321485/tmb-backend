@@ -18,7 +18,7 @@ class ChatbotInstall(me.Document):
     installed_by_slack_user_id = me.StringField(required=False)
     installed_at = me.DateTimeField(default=datetime.datetime.utcnow)
     # Every Slack user id who has already been sent the "Hello, I'm
-    # TestMyPlanAssistant" intro DM -- so re-saving Configure Teams for
+    # TestMyPlanAgent" intro DM -- so re-saving Configure Teams for
     # someone already welcomed doesn't DM them the intro again.
     intro_sent_to = me.ListField(me.StringField(), default=list)
 

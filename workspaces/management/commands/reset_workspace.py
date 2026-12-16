@@ -11,7 +11,7 @@ class Command(BaseCommand):
     """
     Fully resets a workspace so the next person to connect Slack is treated
     as a brand-new install (gets a fresh Command Center channel + the
-    chained TestMyPlan Assistant install). Unlike just deleting the
+    chained TestMyPlan Agent install). Unlike just deleting the
     `workspaces`/`chatbot_installs` records by hand in MongoDB, this also
     cleans up the Slack side first (archives the old Command Center
     channel) while the bot token is still known -- once the `workspaces`
@@ -92,6 +92,6 @@ class Command(BaseCommand):
 
         if chatbot_install:
             self.stdout.write(
-                "Note: `chatbot_installs` record left in place -- TestMyPlan Assistant is "
+                "Note: `chatbot_installs` record left in place -- TestMyPlan Agent is "
                 "shared workspace-wide and does not need reinstalling."
             )
