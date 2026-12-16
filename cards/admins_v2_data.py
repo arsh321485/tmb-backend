@@ -351,10 +351,6 @@ def build_admins_card(state: dict, people: list, current_user_id: str, entitled_
                 }
             ],
         },
-        {
-            "type": "context",
-            "elements": [{"type": "mrkdwn", "text": ":bulb: Every module can be revisited later from the nav bar above."}],
-        },
     ]
 
     return {"blocks": blocks}
