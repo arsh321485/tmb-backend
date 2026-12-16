@@ -11,7 +11,9 @@ the first time the Preparedness report is opened for a COMPLETED run, so
 re-opening the same finished drill's report doesn't call the AI again.
 """
 
+import json
 import logging
+import re
 
 from .nvidia_client import generate
 
@@ -72,4 +74,28 @@ def narrate_drill(overview: dict, rto_hits: list[dict]) -> str | None:
 
         text = gemini_generate(f"{_SYSTEM_PROMPT}\n\n{prompt}")
 
-    return (text or "").strip() or None
+    return _unwrap(text)
+
+
+def _unwrap(text: str | None) -> str | None:
+    """Despite the prompt asking for plain prose, both providers
+    sometimes wrap the summary in JSON anyway (e.g. {"summary": "..."})
+    -- confirmed live, shown raw on the report screen instead of the
+    prose inside it. Unwrap that case; otherwise use the text as-is."""
+    text = (text or "").strip()
+    if not text:
+        return None
+
+    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", text)
+    try:
+        data = json.loads(cleaned)
+    except (ValueError, TypeError):
+        return text
+
+    if isinstance(data, dict):
+        for value in data.values():
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+        return text
+
+    return text
