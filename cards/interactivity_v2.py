@@ -948,9 +948,20 @@ def handle_block_action_v2(payload: dict) -> None:
     # Scenario generation run off the signup OrgProfile data alone).
     if action_id == "v2_admins_done":
         from . import threat_profile_review_v2
+        from .models_v2 import OrgThreatProfile
+
+        # First time only: no threat profile exists yet for this team,
+        # so build_review_card below is about to block on a real AI call
+        # (plans/threat_profile_generator.py) -- confirmed live, a 2-3s
+        # pause with nothing shown. Every later visit just reads the
+        # saved profile and is instant, so only show this placeholder
+        # when generation is actually about to happen.
+        if slack_team_id and not OrgThreatProfile.objects(team_id=slack_team_id).first():
+            placeholder = {"blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": ":hourglass_flowing_sand: *Building your threat profile...* this takes a couple of seconds, one time only."}}]}
+            _replace_message(response_url, placeholder, bot_token, top_channel_id, top_message_ts)
 
         if response_url:
-            _replace_message(response_url, with_nav_bar_v2(threat_profile_review_v2.build_review_card(slack_team_id), "threat_review"))
+            _replace_message(response_url, with_nav_bar_v2(threat_profile_review_v2.build_review_card(slack_team_id), "threat_review"), bot_token, top_channel_id, top_message_ts)
         return
 
     if action_id == "v2_nav_jump__teams":
