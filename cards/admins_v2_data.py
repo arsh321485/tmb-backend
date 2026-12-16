@@ -299,8 +299,13 @@ def build_admins_card(state: dict, people: list, current_user_id: str, entitled_
     image_url = get_module_select_card_image_url(settings.BACKEND_URL, image_modules, picked_count, len(toggleable), footer_note)
     ot_addon_block = _ot_addon_upgrade_block(team_id)
 
-    blocks = [
-        {"type": "image", "image_url": image_url, "alt_text": "Select your modules"},
+    # With exactly one entitled module (Essentials/Single drill -- buyer
+    # already picked their one module at checkout), there's nothing to
+    # actually toggle: showing a checkbox they can't meaningfully
+    # uncheck (it'd just leave them with zero modules) only looks like
+    # a choice that isn't real. Only show the toggle row when there's
+    # more than one to choose between (e.g. Program's 3).
+    module_toggle_block = (
         {
             "type": "section",
             "block_id": "admin_module_toggle",
@@ -323,8 +328,14 @@ def build_admins_card(state: dict, people: list, current_user_id: str, entitled_
                     else {}
                 ),
             },
-        },
-        {"type": "divider"},
+        }
+        if len(toggleable) > 1
+        else None
+    )
+
+    blocks = [
+        {"type": "image", "image_url": image_url, "alt_text": "Select your modules"},
+        *([module_toggle_block, {"type": "divider"}] if module_toggle_block else []),
         *([ot_addon_block, {"type": "divider"}] if ot_addon_block else []),
         {
             "type": "actions",
