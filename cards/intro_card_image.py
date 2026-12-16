@@ -13,13 +13,13 @@ import io
 from PIL import Image, ImageDraw
 
 from .card_image_common import (
-    BG, BRAND_RED, CARD_BG, CARD_BORDER, GENERATED_DIR, cache_write, INK, MUTED, TEAL, TEAL_BG,
+    BG, BRAND_RED, CARD_BG, CARD_BORDER, GENERATED_DIR, cache_write, impact_font, INK, MUTED, TEAL, TEAL_BG,
     draw_footer_bar, font, wrap,
 )
 
 # Bump this whenever render_intro_card_image's drawing changes -- see
 # get_intro_card_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v5"
+_TEMPLATE_VERSION = "v6"
 
 _ICON_BG = (252, 234, 234)
 _ICON_FG = (60, 58, 58)
@@ -102,11 +102,12 @@ def render_intro_card_image(recipient_name: str, org_name: str) -> bytes:
 
     y = pad + header_h
     title_font = font(True, 48)
+    brand_font = impact_font(44)
     prefix = "Welcome to "
     x = pad
     draw.text((x, y), prefix, font=title_font, fill=INK)
     x += draw.textlength(prefix, font=title_font)
-    draw.text((x, y), "TestMyPlan", font=title_font, fill=BRAND_RED)
+    draw.text((x, y - 2), "TestMyPlan", font=brand_font, fill=BRAND_RED)
     y += title_h
 
     for line in subtitle_lines:

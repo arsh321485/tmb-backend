@@ -104,6 +104,17 @@ def draw_wordmark(draw: ImageDraw.ImageDraw, pad: int) -> None:
     draw.text((pad + 56, pad + 8), "TestMyPlan", font=font(True, 26), fill=INK)
 
 
+def impact_font(size: int) -> ImageFont.FreeTypeFont:
+    """Anton -- an open-licensed, Impact-style bold condensed display
+    font (Impact itself is a Windows system font, not freely
+    redistributable). Used only for the literal word "TestMyPlan" in
+    welcome-card titles, per sir's request to match the logo's font."""
+    try:
+        return ImageFont.truetype(str(_FONT_DIR / "Anton-Regular.ttf"), size)
+    except OSError:
+        return font(True, size)
+
+
 def tmp_font(size: int) -> ImageFont.FreeTypeFont:
     """Verdana Bold -- closest wide/rounded match on this system to
     sir's reference "TMP" lettering. Used only for the logo mark

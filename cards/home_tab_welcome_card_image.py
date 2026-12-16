@@ -12,14 +12,14 @@ import io
 from PIL import Image, ImageDraw
 
 from .card_image_common import (
-    BG, BRAND_BLACK, BRAND_RED, CARD_BG, CARD_BORDER, GENERATED_DIR, cache_write, MUTED, TEAL, TEAL_BG,
+    BG, BRAND_BLACK, BRAND_RED, CARD_BG, CARD_BORDER, GENERATED_DIR, cache_write, impact_font, MUTED, TEAL, TEAL_BG,
     draw_footer_bar, font, wrap,
 )
 
 # Bump this whenever render_home_tab_welcome_card_image's drawing
 # changes -- see get_home_tab_welcome_card_image_url's cache-key
 # comment below.
-_TEMPLATE_VERSION = "v2"
+_TEMPLATE_VERSION = "v3"
 
 _ROWS = [
     (
@@ -100,11 +100,12 @@ def render_home_tab_welcome_card_image() -> bytes:
 
     y = pad + header_h
     title_font = font(True, 64)
+    brand_font = impact_font(58)
     prefix = "Welcome to "
     x = pad
     draw.text((x, y), prefix, font=title_font, fill=BRAND_BLACK)
     x += draw.textlength(prefix, font=title_font)
-    draw.text((x, y), "TestMyPlan", font=title_font, fill=BRAND_RED)
+    draw.text((x, y - 3), "TestMyPlan", font=brand_font, fill=BRAND_RED)
     y += title_h + gap
 
     for (icon_key, line1, line2), row_h in zip(_ROWS, row_heights):

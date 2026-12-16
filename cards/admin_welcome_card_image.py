@@ -13,13 +13,13 @@ import io
 from PIL import Image, ImageDraw
 
 from .card_image_common import (
-    BG, BRAND_RED, GENERATED_DIR, blur_png, cache_write, INK, MUTED, TEAL, TEAL_BG,
+    BG, BRAND_RED, GENERATED_DIR, blur_png, cache_write, impact_font, INK, MUTED, TEAL, TEAL_BG,
     draw_footer_bar, font, wrap,
 )
 
 # Bump this whenever render_admin_welcome_card_image's drawing changes
 # -- see get_admin_welcome_card_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v8"
+_TEMPLATE_VERSION = "v9"
 
 _STEPS = [
     ("01", "Select modules", "Cybersecurity, Privacy and more"),
@@ -64,10 +64,16 @@ def render_admin_welcome_card_image(user_name: str) -> bytes:
 
     y = pad + header_h
     title_font = font(True, 48)
-    prefix = "Welcome to TestMyPlan, "
+    brand_font = impact_font(44)
+    prefix = "Welcome to "
     x = pad
     draw.text((x, y), prefix, font=title_font, fill=INK)
     x += draw.textlength(prefix, font=title_font)
+    draw.text((x, y - 2), "TestMyPlan", font=brand_font, fill=INK)
+    x += draw.textlength("TestMyPlan", font=brand_font)
+    suffix = ", "
+    draw.text((x, y), suffix, font=title_font, fill=INK)
+    x += draw.textlength(suffix, font=title_font)
     draw.text((x, y), user_name, font=title_font, fill=BRAND_RED)
     y += title_h
 
