@@ -672,7 +672,7 @@ def handle_decision(payload: dict, bot_token: str) -> None:
     image_url = get_decision_confirm_card_image_url(
         settings.BACKEND_URL, letter, opt.get("option_text", ""), role_label, time_to_decide, "Arrives when the team is ready",
     )
-    feedback_blocks = [{"type": "image", "image_url": image_url, "alt_text": "Your answer is in"}]
+    feedback_blocks = [{"type": "image", "image_url": image_url, "alt_text": "Your answer is"}]
     if str(inject.get("inject_id", "")).startswith("adhoc-"):
         feedback_blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": "⚡ *INJECT* -- this was a new development added mid-drill, not part of the original plan"}]})
     feedback_card = {"blocks": feedback_blocks}
