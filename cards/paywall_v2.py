@@ -26,24 +26,32 @@ _MODULE_LABELS = {m["id"]: m["m"] for m in MODULE_ADMINS}
 PLAN_CARDS = [
     {
         "key": "essentials",
+        "name": "Essentials",
+        "price": "$399 one payment",
         "title": "Essentials -- $399 one payment",
         "body": "Prove one plan works, in three months. Any one module. One threat, one incident, one scenario.",
         "needs_module_pick": True,
     },
     {
         "key": "program",
+        "name": "Program",
+        "price": "$2,499 / year",
         "title": "Program -- $2,499 / year",
         "body": "A year-round preparedness programme. Cybersecurity, Data Protection and Business Continuity included.",
         "needs_module_pick": False,
     },
     {
         "key": "ot_addon",
+        "name": "OT and ICS add-on",
+        "price": "$1,499 / year",
         "title": "OT and ICS add-on -- $1,499 / year",
         "body": "Adds the OT and ICS module to an existing Program subscription.",
         "needs_module_pick": False,
     },
     {
         "key": "single_drill",
+        "name": "Single drill",
+        "price": "$149 one payment",
         "title": "Single drill -- $149 one payment",
         "body": "Run one live drill, no subscription. Pick the module for this drill.",
         "needs_module_pick": True,
@@ -77,10 +85,12 @@ def ensure_paywall_channel(team_id: str, bot_token: str) -> str:
 def _plan_blocks(team_id: str, plan: dict, selected_module: str | None) -> list:
     from django.conf import settings
 
+    from .paywall_card_image import get_plan_card_image_url
     from .signed_links import sign_checkout_params
 
+    image_url = get_plan_card_image_url(settings.BACKEND_URL, plan["key"], plan["name"], plan["price"], plan["body"])
     blocks = [
-        {"type": "section", "text": {"type": "mrkdwn", "text": f"*{plan['title']}*\n{plan['body']}"}},
+        {"type": "image", "image_url": image_url, "alt_text": f"{plan['name']} -- {plan['price']}"},
     ]
 
     if plan["needs_module_pick"]:
