@@ -304,7 +304,7 @@ def handle_block_action_v2(payload: dict) -> None:
             return
 
     if action_id.startswith("v2_paywall_module_"):
-        from .paywall_v2 import build_paywall_card, read_program_modules, read_selected_modules
+        from .paywall_v2 import build_paywall_card, read_selected_modules
 
         selected = read_selected_modules(message_blocks)
         plan_key = action_id[len("v2_paywall_module_"):]
@@ -312,17 +312,7 @@ def handle_block_action_v2(payload: dict) -> None:
         if picked:
             selected[plan_key] = picked
         if response_url:
-            program_modules = read_program_modules(message_blocks)
-            _replace_message(response_url, build_paywall_card(slack_team_id, selected, program_modules), bot_token, top_channel_id, top_message_ts)
-        return
-
-    if action_id == "v2_paywall_program_modules":
-        from .paywall_v2 import build_paywall_card, read_selected_modules
-
-        selected = read_selected_modules(message_blocks)
-        checked = [opt.get("value") for opt in action.get("selected_options", [])]
-        if response_url:
-            _replace_message(response_url, build_paywall_card(slack_team_id, selected, checked), bot_token, top_channel_id, top_message_ts)
+            _replace_message(response_url, build_paywall_card(slack_team_id, selected), bot_token, top_channel_id, top_message_ts)
         return
 
     if action_id == "v2_orgsetup_continue":
