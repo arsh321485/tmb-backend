@@ -23,6 +23,12 @@ PAYWALL_CHANNEL_NAME = "testmyplan-pricing"
 
 _MODULE_LABELS = {m["id"]: m["m"] for m in MODULE_ADMINS}
 
+# Program includes these 3 by default -- sir's call: let the buyer
+# deselect any of them at signup if they don't want it active right
+# away (no price change either way, just which modules actually unlock
+# for them -- see billing/webhooks.py's "modules" metadata override).
+PROGRAM_FIXED_MODULES = ("cyber", "privacy", "bc")
+
 PLAN_CARDS = [
     {
         "key": "essentials",
@@ -82,7 +88,7 @@ def ensure_paywall_channel(team_id: str, bot_token: str) -> str:
     return channel_id
 
 
-def _plan_blocks(team_id: str, plan: dict, selected_module: str | None) -> list:
+def _plan_blocks(team_id: str, plan: dict, selected_module: str | None, program_modules: list | None = None) -> list:
     from django.conf import settings
 
     from .paywall_card_image import get_plan_card_image_url
@@ -92,6 +98,32 @@ def _plan_blocks(team_id: str, plan: dict, selected_module: str | None) -> list:
     blocks = [
         {"type": "image", "image_url": image_url, "alt_text": f"{plan['name']} -- {plan['price']}"},
     ]
+
+    if plan["key"] == "program":
+        active = program_modules if program_modules is not None else list(PROGRAM_FIXED_MODULES)
+        options = [
+            {"text": {"type": "plain_text", "text": _MODULE_LABELS[mid], "emoji": True}, "value": mid}
+            for mid in PROGRAM_FIXED_MODULES
+        ]
+        initial = [opt for opt in options if opt["value"] in active]
+        checkboxes = {
+            "type": "checkboxes",
+            "action_id": "v2_paywall_program_modules",
+            "options": options,
+        }
+        if initial:
+            checkboxes["initial_options"] = initial
+        blocks.append(
+            {
+                "type": "section",
+                "block_id": "paywall_program_modules",
+                "text": {"type": "mrkdwn", "text": "Modules to activate now (you can leave any unchecked):"},
+                "accessory": checkboxes,
+            }
+        )
+        if not active:
+            blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": "Check at least one module above to continue to payment."}]})
+            return blocks
 
     if plan["needs_module_pick"]:
         options = [
@@ -118,6 +150,8 @@ def _plan_blocks(team_id: str, plan: dict, selected_module: str | None) -> list:
     params = {"team_id": team_id, "plan": plan["key"]}
     if selected_module:
         params["module"] = selected_module
+    if plan["key"] == "program":
+        params["modules"] = ",".join(active)
     signed = sign_checkout_params(params)
     url = f"{settings.BACKEND_URL}/api/billing/slack-checkout?{signed}"
 
@@ -138,10 +172,11 @@ def _plan_blocks(team_id: str, plan: dict, selected_module: str | None) -> list:
     return blocks
 
 
-def build_paywall_card(team_id: str, selected_modules: dict | None = None) -> dict:
+def build_paywall_card(team_id: str, selected_modules: dict | None = None, program_modules: list | None = None) -> dict:
     """selected_modules: {plan_key: module_id} for plans that need a pick,
     carried in the message so re-rendering after a select doesn't lose
-    the other plans' state."""
+    the other plans' state. program_modules: the currently-checked
+    subset of PROGRAM_FIXED_MODULES, same reason."""
     from django.conf import settings
 
     from .paywall_card_image import get_paywall_header_image_url
@@ -165,7 +200,7 @@ def build_paywall_card(team_id: str, selected_modules: dict | None = None) -> di
         {"type": "divider"},
     ]
     for i, plan in enumerate(PLAN_CARDS):
-        blocks.extend(_plan_blocks(team_id, plan, selected_modules.get(plan["key"])))
+        blocks.extend(_plan_blocks(team_id, plan, selected_modules.get(plan["key"]), program_modules))
         if i < len(PLAN_CARDS) - 1:
             blocks.append({"type": "divider"})
 
@@ -197,3 +232,15 @@ def read_selected_modules(message_blocks: list) -> dict:
         if initial:
             selected[plan_key] = initial.get("value")
     return selected
+
+
+def read_program_modules(message_blocks: list) -> list:
+    """Reconstructs the currently-checked PROGRAM_FIXED_MODULES subset
+    from the message's own checkboxes accessory, same read-state-back
+    pattern as read_selected_modules above."""
+    for block in message_blocks or []:
+        if block.get("block_id") != "paywall_program_modules":
+            continue
+        accessory = block.get("accessory") or {}
+        return [opt.get("value") for opt in accessory.get("initial_options", [])]
+    return list(PROGRAM_FIXED_MODULES)

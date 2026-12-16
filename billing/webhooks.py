@@ -54,6 +54,7 @@ def _handle_checkout_completed(session) -> None:
     team_id = metadata["team_id"] if "team_id" in metadata else ""
     plan_key = metadata["plan"] if "plan" in metadata else ""
     module = metadata["module"] if "module" in metadata else ""
+    modules = metadata["modules"] if "modules" in metadata else ""
 
     if not team_id or not plan_key:
         # Not one of our Slack-initiated paywall sessions (e.g. a test
@@ -69,7 +70,13 @@ def _handle_checkout_completed(session) -> None:
         logger.error("checkout.session.completed for unknown team_id %s", team_id)
         return
 
-    entitled = list(PLAN_FIXED_MODULES.get(plan_key, []))
+    if plan_key == "program" and modules:
+        # Buyer may have unchecked some of Program's 3 included modules
+        # at signup (cards/paywall_v2.py's checkboxes) -- only activate
+        # the ones they actually kept checked, not the full fixed set.
+        entitled = [m for m in modules.split(",") if m]
+    else:
+        entitled = list(PLAN_FIXED_MODULES.get(plan_key, []))
     if module:
         entitled = sorted(set(entitled) | {module})
 

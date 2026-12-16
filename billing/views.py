@@ -79,12 +79,16 @@ def slack_checkout_redirect(request):
     team_id = params.get("team_id", "")
     plan_key = params.get("plan", "")
     module = params.get("module", "")
+    modules = params.get("modules", "")
     plan = PLANS.get(plan_key)
     if not team_id or not plan:
         return HttpResponse("Unknown plan.", status=400)
 
     if plan_key in PLANS_REQUIRING_MODULE_PICK and module not in ("bc", "cyber", "ot_ics", "privacy"):
         return HttpResponse("Pick a module in Slack first, then click Continue to payment again.", status=400)
+
+    if plan_key == "program" and not modules:
+        return HttpResponse("Check at least one module in Slack first, then click Continue to payment again.", status=400)
 
     if plan_key == "ot_addon":
         from workspaces.models import Workspace
@@ -101,6 +105,8 @@ def slack_checkout_redirect(request):
     metadata = {"team_id": team_id, "plan": plan_key}
     if module:
         metadata["module"] = module
+    if modules:
+        metadata["modules"] = modules
 
     try:
         session = stripe.checkout.Session.create(
