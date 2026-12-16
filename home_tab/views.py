@@ -148,7 +148,7 @@ def _handle_team_join(event, team_id, bot_token):
     org_name = workspace.team_name if workspace else ""
     send_intro_dm(slack_user_id, recipient_name, org_name, bot_token)
 
-    # TestMyPlanAgent's own intro -- the installer already got this
+    # TMP Agent's own intro -- the installer already got this
     # automatically during that app's OAuth install; everyone else who
     # simply joins the workspace afterwards gets it right here instead,
     # same moment as the main app's intro above (no-op if the chatbot
