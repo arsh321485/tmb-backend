@@ -25,7 +25,7 @@ from .card_image_common import (
 
 # Bump this whenever render_module_select_card_image's drawing changes
 # -- see get_module_select_card_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v10"
+_TEMPLATE_VERSION = "v11"
 
 _ICON_BG = (252, 230, 230)
 _ICON_FG = (60, 58, 58)
@@ -108,7 +108,8 @@ def _draw_tag(draw: ImageDraw.ImageDraw, x: int, y: int, text: str, emphasized: 
 
 
 def render_module_select_card_image(
-    modules: list[tuple[str, str, str, bool, list[tuple[str, bool]]]], picked_count: int, total: int, footer_note: str = ""
+    modules: list[tuple[str, str, str, bool, list[tuple[str, bool]]]], picked_count: int, total: int, footer_note: str = "",
+    single_module: bool = False,
 ) -> bytes:
     """
     modules: [(icon_key, title, description, checked, tags), ...]
@@ -184,11 +185,15 @@ def render_module_select_card_image(
 
     y = pad + header_h
     title_font = font(True, 60)
-    prefix = "Select your "
+    # Essentials/Single drill buyers already have exactly one module --
+    # "Select your modules" implies a choice that isn't actually there,
+    # so this reads as a plain statement of fact instead.
+    prefix = "Your " if single_module else "Select your "
+    highlight = "module" if single_module else "modules"
     x = pad
     draw.text((x, y), prefix, font=title_font, fill=INK)
     x += draw.textlength(prefix, font=title_font)
-    draw.text((x, y), "modules", font=title_font, fill=BRAND_RED)
+    draw.text((x, y), highlight, font=title_font, fill=BRAND_RED)
     y += title_h
 
     for line in subtitle_lines:
@@ -270,6 +275,7 @@ def get_module_select_card_image_url(
     picked_count: int,
     total: int,
     footer_note: str = "",
+    single_module: bool = False,
 ) -> str:
     # _TEMPLATE_VERSION folded into the cache key so a future design
     # change regenerates every image instead of keeping an
@@ -281,13 +287,13 @@ def get_module_select_card_image_url(
         return f"{k}:{n}:{d}:{int(c)}:{tags_key}"
 
     key_source = "|".join([
-        _TEMPLATE_VERSION, str(picked_count), str(total), footer_note,
+        _TEMPLATE_VERSION, str(picked_count), str(total), footer_note, str(single_module),
         ";".join(_mod_key(k, n, d, c, tags) for k, n, d, c, tags in modules),
     ])
     key = hashlib.sha1(key_source.encode("utf-8")).hexdigest()[:20]
     filename = f"moduleselect_{key}.png"
     path = GENERATED_DIR / filename
     if not path.exists():
-        data = render_module_select_card_image(modules, picked_count, total, footer_note)
+        data = render_module_select_card_image(modules, picked_count, total, footer_note, single_module)
         cache_write(path, data)
     return f"{backend_url}/assets/generated/{filename}"
