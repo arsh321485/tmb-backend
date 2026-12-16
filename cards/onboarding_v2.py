@@ -56,9 +56,17 @@ def build_admin_welcome_card(team_id: str, installer_slack_user_id: str, bot_tok
     from django.conf import settings
 
     from .admin_welcome_card_image import get_admin_welcome_card_image_url
+    from workspaces.models import Workspace
 
     replacements = welcome_card_replacements(team_id, installer_slack_user_id, bot_token)
-    image_url = get_admin_welcome_card_image_url(settings.BACKEND_URL, replacements["USER_NAME"])
+    # Essentials/Single drill buyers already picked their one module at
+    # checkout -- nothing left to choose, so "Select modules" as a step
+    # here would be misleading. Only Program (3 modules, freely
+    # toggleable afterwards in the Admins screen) still has a real
+    # choice left at this point.
+    workspace = Workspace.objects(team_id=team_id).first()
+    show_select_modules = bool(workspace and workspace.plan_key == "program")
+    image_url = get_admin_welcome_card_image_url(settings.BACKEND_URL, replacements["USER_NAME"], show_select_modules)
     return {
         "blocks": [
             {"type": "image", "image_url": image_url, "alt_text": "Welcome to TestMyPlan"},

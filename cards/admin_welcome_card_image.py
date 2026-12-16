@@ -19,16 +19,24 @@ from .card_image_common import (
 
 # Bump this whenever render_admin_welcome_card_image's drawing changes
 # -- see get_admin_welcome_card_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v10"
+_TEMPLATE_VERSION = "v11"
 
-_STEPS = [
+_STEPS_WITH_MODULE_PICK = [
+    ("01", "Select modules", "Cybersecurity, Privacy and more"),
+    ("02", "Upload your BCP", "We extract RTOs and critical services"),
+    ("03", "Staff teams", "A primary and backup for every role"),
+    ("04", "Trigger a drill", "Now, scheduled, or as a surprise"),
+]
+
+_STEPS_NO_MODULE_PICK = [
     ("01", "Upload your BCP", "We extract RTOs and critical services"),
     ("02", "Staff teams", "A primary and backup for every role"),
     ("03", "Trigger a drill", "Now, scheduled, or as a surprise"),
 ]
 
 
-def render_admin_welcome_card_image(user_name: str) -> bytes:
+def render_admin_welcome_card_image(user_name: str, show_select_modules: bool = False) -> bytes:
+    steps = _STEPS_WITH_MODULE_PICK if show_select_modules else _STEPS_NO_MODULE_PICK
     width = 1200
     pad = 56
     header_h = 56
@@ -93,7 +101,7 @@ def render_admin_welcome_card_image(user_name: str) -> bytes:
     draw.text((pad + 40, y + 12), pill_text, font=pill_font, fill=TEAL)
     y += pill_h + gap_before_timeline
 
-    col_w = (width - pad * 2) // len(_STEPS)
+    col_w = (width - pad * 2) // len(steps)
     line_y = y + 8
     draw.line([(pad, line_y), (width - pad, line_y)], fill=INK, width=2)
 
@@ -101,7 +109,7 @@ def render_admin_welcome_card_image(user_name: str) -> bytes:
     title_font2 = font(True, 30)
     desc_font = font(False, 20)
 
-    for i, (num, step_title, desc) in enumerate(_STEPS):
+    for i, (num, step_title, desc) in enumerate(steps):
         cx = pad + col_w * i
         draw.ellipse([cx - 7, line_y - 7, cx + 7, line_y + 7], fill=BRAND_RED)
         ty = line_y + 28
@@ -122,16 +130,16 @@ def render_admin_welcome_card_image(user_name: str) -> bytes:
     return buf.getvalue()
 
 
-def get_admin_welcome_card_image_url(backend_url: str, user_name: str) -> str:
+def get_admin_welcome_card_image_url(backend_url: str, user_name: str, show_select_modules: bool = False) -> str:
     # _TEMPLATE_VERSION folded into the cache key so a future design
     # change regenerates every image instead of keeping an
     # already-cached file from before the change.
-    key_source = "|".join([_TEMPLATE_VERSION, user_name])
+    key_source = "|".join([_TEMPLATE_VERSION, user_name, str(show_select_modules)])
     key = hashlib.sha1(key_source.encode("utf-8")).hexdigest()[:20]
     filename = f"adminwelcome_{key}.png"
     path = GENERATED_DIR / filename
     if not path.exists():
-        data = render_admin_welcome_card_image(user_name)
+        data = render_admin_welcome_card_image(user_name, show_select_modules)
         cache_write(path, data)
     return f"{backend_url}/assets/generated/{filename}"
 
@@ -140,7 +148,8 @@ def get_locked_admin_welcome_card_image_url(backend_url: str, user_name: str) ->
     """Blurred preview shown in the Command Center channel before
     payment -- same card, same cache-key scheme, just a
     'locked_'-prefixed filename so it doesn't collide with the real
-    (clear) one."""
+    (clear) one. Plan isn't known yet pre-payment, so this always uses
+    the no-module-pick step list -- it's blurred/decorative only."""
     key_source = "|".join([_TEMPLATE_VERSION, user_name])
     key = hashlib.sha1(key_source.encode("utf-8")).hexdigest()[:20]
     filename = f"lockedadminwelcome_{key}.png"
