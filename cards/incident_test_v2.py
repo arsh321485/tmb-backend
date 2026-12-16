@@ -104,10 +104,14 @@ def get_or_generate_incident_scenario(
     from .threat_profile_review_v2 import resolve_names
     from plans.scenario_generator import FULL_LIFECYCLE_PHASES, generate_scenario, target_question_range
 
-    cause_names = []
-    for cause in causes:
-        _, _, cause_name = resolve_names(team_id, module, threat_key, incident_id, cause["id"])
-        cause_names.append(cause_name or cause["id"])
+    # Each cause dict already carries its own real "name" (from the
+    # cached incident/cause tree the caller read it from) -- use that
+    # directly instead of re-looking it up by id through resolve_names,
+    # which falls back to the raw id slug (e.g. "vendor_account_
+    # takeover") whenever that second lookup doesn't line up. Confirmed
+    # live: the Heads Up card showed raw slugs in the Causes box because
+    # of exactly that mismatch.
+    cause_names = [cause.get("name") or cause.get("id", "") for cause in causes]
 
     threat_label, incident_name, _ = resolve_names(team_id, module, threat_key, incident_id, causes[0]["id"] if causes else "")
     combined_cause_text = "; ".join(cause_names) if len(cause_names) > 1 else (cause_names[0] if cause_names else "")
