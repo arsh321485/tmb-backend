@@ -24,7 +24,7 @@ from .card_image_common import (
 
 # Bump this whenever render_plan_card_image's drawing changes -- see
 # get_plan_card_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v1"
+_TEMPLATE_VERSION = "v2"
 
 
 def render_plan_card_image(title: str, price: str, body: str) -> bytes:
@@ -63,6 +63,44 @@ def render_plan_card_image(title: str, price: str, body: str) -> bytes:
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()
+
+
+def render_paywall_header_image() -> bytes:
+    width = 1000
+    pad = 40
+
+    img = Image.new("RGB", (width, 70), BG)
+    draw = ImageDraw.Draw(img)
+
+    # Simple padlock icon, drawn with shapes -- LiberationSans has no
+    # emoji glyphs, so a literal lock emoji character would render as
+    # a missing-glyph box instead of the padlock sir's design calls for.
+    lx, ly = pad, 20
+    draw.rounded_rectangle([lx, ly + 10, lx + 24, ly + 28], radius=4, fill=INK)
+    draw.arc([lx + 4, ly, lx + 20, ly + 20], start=180, end=360, fill=INK, width=4)
+
+    prefix_font = font(True, 30)
+    brand_font = impact_font(30)
+    prefix = "  One more step -- choose a plan to unlock "
+    x = pad + 32
+    y = 14
+    draw.text((x, y), prefix, font=prefix_font, fill=INK)
+    x += draw.textlength(prefix, font=prefix_font)
+    draw.text((x, y - 2), "TestMyPlan", font=brand_font, fill=BRAND_RED)
+
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def get_paywall_header_image_url(backend_url: str) -> str:
+    key = hashlib.sha1(_TEMPLATE_VERSION.encode("utf-8")).hexdigest()[:20]
+    filename = f"paywallheader_{key}.png"
+    path = GENERATED_DIR / filename
+    if not path.exists():
+        data = render_paywall_header_image()
+        cache_write(path, data)
+    return f"{backend_url}/assets/generated/{filename}"
 
 
 def get_plan_card_image_url(backend_url: str, plan_key: str, title: str, price: str, body: str) -> str:

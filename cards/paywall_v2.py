@@ -144,10 +144,13 @@ def build_paywall_card(team_id: str, selected_modules: dict | None = None) -> di
     the other plans' state."""
     from django.conf import settings
 
+    from .paywall_card_image import get_paywall_header_image_url
+
     selected_modules = selected_modules or {}
     pricing_url = f"{settings.FRONTEND_URL.rstrip('/')}/home/pricing"
+    header_image_url = get_paywall_header_image_url(settings.BACKEND_URL)
     blocks = [
-        {"type": "section", "text": {"type": "mrkdwn", "text": ":lock: *One more step -- choose a plan to unlock TestMyPlan*"}},
+        {"type": "image", "image_url": header_image_url, "alt_text": "One more step -- choose a plan to unlock TestMyPlan"},
         {"type": "context", "elements": [{"type": "mrkdwn", "text": "Nothing else in this workspace is set up until payment goes through."}]},
         {
             "type": "section",
