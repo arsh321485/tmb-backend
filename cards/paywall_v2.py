@@ -37,7 +37,7 @@ PLAN_CARDS = [
         "name": "Program",
         "price": "$2,499 / year",
         "title": "Program -- $2,499 / year",
-        "body": "A year-round preparedness programme. Cybersecurity, Data Protection and Business Continuity included.",
+        "body": "A year-round preparedness programme. Cybersecurity and Data Protection included.",
         "needs_module_pick": False,
     },
     {
@@ -96,7 +96,7 @@ def _plan_blocks(team_id: str, plan: dict, selected_module: str | None) -> list:
     if plan["needs_module_pick"]:
         options = [
             {"text": {"type": "plain_text", "text": _MODULE_LABELS[mid], "emoji": True}, "value": mid}
-            for mid in ("bc", "cyber", "ot_ics", "privacy")
+            for mid in ("cyber", "ot_ics", "privacy")
         ]
         select = {
             "type": "static_select",

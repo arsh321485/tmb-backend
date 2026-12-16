@@ -39,7 +39,7 @@ class AdminSetup(me.Document):
     # privacy/compliance scope. "plans_bia" isn't in this list: every org
     # needs someone owning the plan upload regardless of which modules
     # they picked.
-    selected_modules = me.ListField(me.StringField(), default=lambda: ["bc", "cyber", "privacy"])
+    selected_modules = me.ListField(me.StringField(), default=lambda: ["cyber", "privacy"])
 
     # Threat Profile card's drill-down position -- which Module/
     # Criticality/Threat/Incident/Cause/Phase/Scenario tab is currently

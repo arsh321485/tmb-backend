@@ -7,7 +7,12 @@ same as before) -- but "who" is now a real workspace member
 """
 
 MODULE_ADMINS = [
-    {"id": "bc", "m": "Business Continuity", "note": "Owns failover and recovery against the plan"},
+    # "bc" (Business Continuity) removed for now -- going to market with
+    # just Cybersecurity and Privacy first; BC caused real BCP-upload
+    # issues and will come back in a later stage (sir's call). The old
+    # code is kept in git history to re-add from later -- see the
+    # removal commit for exactly what this entry and its tuples looked
+    # like beforehand.
     {"id": "cyber", "m": "Cybersecurity", "note": "Owns the threat map, IR drills and containment scoring"},
     {"id": "ot_ics", "m": "OT and ICS", "note": "Owns safety-first plant/OT response and containment"},
     {"id": "privacy", "m": "Privacy", "note": "Owns the 72-hour clock and regulator evidence"},
@@ -25,7 +30,7 @@ MODULE_ADMINS = [
 # Which of MODULE_ADMINS the admin can actually turn off -- "plans_bia"
 # isn't a toggle: every org needs someone owning the plan upload
 # regardless of which modules they picked.
-TOGGLEABLE_MODULES = ["bc", "cyber", "ot_ics", "privacy"]
+TOGGLEABLE_MODULES = ["cyber", "ot_ics", "privacy"]
 
 # Display names (threats_v2_data.MODULES / threat_map_v2_data's module
 # list use these exact strings) for each toggleable module id.
@@ -202,23 +207,21 @@ def _admin_row(mod: dict, assigned_code: str | None, expanded: str | None, peopl
     return blocks
 
 
-_MODULE_ICON = {"bc": ":arrows_counterclockwise:", "cyber": ":shield:", "ot_ics": ":gear:", "privacy": ":lock:"}
+_MODULE_ICON = {"cyber": ":shield:", "ot_ics": ":gear:", "privacy": ":lock:"}
 _MODULE_BLURB = {
-    "bc": "Critical processes, failover and recovery against plan",
     "cyber": "Threat drills, containment and cyber-resilient recovery",
     "ot_ics": "Safety-first plant response, OT/ICS containment",
     "privacy": "72-hour regulator clock, breach evidence and data rights",
 }
 
 
-_MODULE_IMAGE_ICON = {"bc": "refresh", "cyber": "shield", "ot_ics": "gear", "privacy": "lock"}
+_MODULE_IMAGE_ICON = {"cyber": "shield", "ot_ics": "gear", "privacy": "lock"}
 
 # "SCORED ON" tags shown under each module box -- (text, emphasized).
 # Emphasized tags are the ones that currently drive real scoring logic
 # (RTO/RPO/MTPOD and the containment/detection clocks); the rest are
 # shown as plain, less prominent tags.
 _MODULE_TAGS = {
-    "bc": [("RTO", True), ("RPO", True), ("MTPOD", True), ("Workaround time", False)],
     "cyber": [("Detect → contain", True), ("Clean rebuild time", True), ("Immutable backup check", False), ("RTO · RPO", False)],
     "ot_ics": [("Safety interlock", True), ("Plant downtime", True), ("OT segmentation", False)],
     "privacy": [("Notification clock", True), ("Detect → contain", True), ("Forensic preservation", False), ("Data-subject impact", False)],
@@ -280,7 +283,7 @@ def build_admins_card(state: dict, people: list, current_user_id: str, entitled_
 
     from .module_select_card_image import get_module_select_card_image_url
 
-    selected_modules = state.get("selected_modules") or ["bc", "cyber", "ot_ics", "privacy"]
+    selected_modules = state.get("selected_modules") or ["cyber", "ot_ics", "privacy"]
     allowed = set(entitled_modules) if entitled_modules else set(TOGGLEABLE_MODULES)
     toggleable = [mod for mod in MODULE_ADMINS if mod["id"] in TOGGLEABLE_MODULES and mod["id"] in allowed]
     picked_count = sum(1 for mod in toggleable if mod["id"] in selected_modules)

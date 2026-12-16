@@ -86,28 +86,13 @@ def _dm_redirect_url(team_id: str, user_id: str = "", bot_token: str = "") -> st
 
 
 def should_ask_bia_optional(team_id: str) -> bool:
-    """BCP stays mandatory -- this is only True when Business Continuity
-    is neither entitled by the paid plan NOR currently turned on in
-    Admins/Modules. Checks both: a Program workspace is entitled to bc,
-    but if they've switched bc off in Modules (Admins) it's no longer
-    actually in use, so the question should still be asked; likewise an
-    Essentials workspace never entitled to bc shouldn't need the
-    on/off check at all."""
-    if not team_id:
-        return False
-    from workspaces.models import Workspace
-
-    ws = Workspace.objects(team_id=team_id).first()
-    if not ws or not ws.paid or not ws.entitled_modules:
-        return False
-    if "bc" not in ws.entitled_modules:
-        return True
-
-    from .models_v2 import AdminSetup
-
-    setup = AdminSetup.objects(team_id=team_id).first()
-    selected_modules = list(setup.selected_modules) if setup else ["bc", "cyber", "privacy"]
-    return "bc" not in selected_modules
+    """Always False now -- BIA/BCP upload used to be skippable for
+    workspaces not using Business Continuity, but that was the only
+    module driving the "optional" case. BC is removed from the module
+    lineup for now (sir's call), and Cybersecurity/Privacy both still
+    depend on this same uploaded plan data (threat profile, resilience
+    map, etc.), so BIA/BCP upload is simply mandatory for everyone."""
+    return False
 
 
 def build_bia_optional_card() -> dict:

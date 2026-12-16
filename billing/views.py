@@ -83,7 +83,7 @@ def slack_checkout_redirect(request):
     if not team_id or not plan:
         return HttpResponse("Unknown plan.", status=400)
 
-    if plan_key in PLANS_REQUIRING_MODULE_PICK and module not in ("bc", "cyber", "ot_ics", "privacy"):
+    if plan_key in PLANS_REQUIRING_MODULE_PICK and module not in ("cyber", "ot_ics", "privacy"):
         return HttpResponse("Pick a module in Slack first, then click Continue to payment again.", status=400)
 
     if plan_key == "ot_addon":

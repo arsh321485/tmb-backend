@@ -21,7 +21,7 @@ CALLBACK_ID_ADD = "v2_tpreview_add_modal"
 CALLBACK_ID_EDIT = "v2_tpreview_edit_modal"
 
 ADD_CRIT_CHOICES = ["Critical", "High", "Med"]
-ADD_MODULE_CHOICES = ["Business Continuity", "Cybersecurity", "Privacy", "OT and ICS"]
+ADD_MODULE_CHOICES = ["Cybersecurity", "Privacy", "OT and ICS"]
 LIKELIHOOD_CHOICES = ["High", "Medium-High", "Medium", "Low-Medium", "Low"]
 
 
@@ -102,7 +102,7 @@ def build_review_card(team_id: str, active_module: str = "", active_page: int = 
 
     approved = profile.status == "approved"
 
-    module_icon = {"Business Continuity": ":arrows_counterclockwise:", "Cybersecurity": ":shield:", "Privacy": ":lock:", "OT and ICS": ":gear:"}
+    module_icon = {"Cybersecurity": ":shield:", "Privacy": ":lock:", "OT and ICS": ":gear:"}
     from .admins_v2_data import entitled_module_names
 
     modules_present = entitled_module_names(team_id) or list(ADD_MODULE_CHOICES)
@@ -141,7 +141,7 @@ def build_review_card(team_id: str, active_module: str = "", active_page: int = 
         (t.get("label", ""), t.get("likelihood", "Medium"), t.get("business_impact", "Not specified"), t.get("default_crit", "Med"))
         for t in page_threats
     ]
-    active_module_icon = {"Business Continuity": "refresh", "Cybersecurity": "shield", "Privacy": "lock", "OT and ICS": "gear"}.get(active_module, "shield")
+    active_module_icon = {"Cybersecurity": "shield", "Privacy": "lock", "OT and ICS": "gear"}.get(active_module, "shield")
     image_url = get_threat_profile_card_image_url(
         settings.BACKEND_URL, status_key, counts, image_threats,
         active_module=active_module, active_module_icon=active_module_icon,
@@ -433,8 +433,7 @@ def add_threat(team_id: str, label: str, module: str, default_crit: str, why: st
         "key": key,
         "module": resolved_module,
         "icon": {
-            "Cybersecurity": ":shield:", "Privacy": ":lock:",
-            "Business Continuity": ":arrows_counterclockwise:", "OT and ICS": ":gear:",
+            "Cybersecurity": ":shield:", "Privacy": ":lock:", "OT and ICS": ":gear:",
         }.get(module, ":shield:"),
         "label": label,
         "why": why or "Added by you.",

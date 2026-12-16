@@ -888,7 +888,7 @@ def handle_block_action_v2(payload: dict) -> None:
         # Drop assignments for modules the org just turned off -- no point
         # keeping an admin set on a module they said doesn't apply.
         for mod_id in list(state["assigned"]):
-            if mod_id in ("bc", "cyber", "privacy") and mod_id not in selected:
+            if mod_id in ("cyber", "privacy") and mod_id not in selected:
                 state["assigned"].pop(mod_id, None)
         persistence_v2.save_admins_state(slack_team_id, state["assigned"])
         _redraw_admins(response_url, bot_token, current_user_id, state, slack_team_id)
@@ -896,7 +896,7 @@ def handle_block_action_v2(payload: dict) -> None:
 
     if action_id == "v2_admin_take_all":
         state = read_admins_state(message_blocks)
-        for mod in state.get("selected_modules") or ("bc", "cyber", "privacy"):
+        for mod in state.get("selected_modules") or ("cyber", "privacy"):
             state["assigned"][mod] = current_user_id
         state["assigned"]["plans_bia"] = current_user_id
         state["expanded"] = None

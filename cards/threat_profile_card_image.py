@@ -5,7 +5,7 @@ risk-count summary + active-module pill, and every threat as a compact
 row (category, a one-line impact description, likelihood, and a risk
 pill). Same template-code approach as the other cards.
 
-The module tabs (Cybersecurity/Privacy/Business Continuity/OT and ICS) and the
+The module tabs (Cybersecurity/Privacy/OT and ICS) and the
 action buttons (+ Add a threat / Edit / Approve) stay real Slack
 buttons underneath this image -- not baked into it, same reasoning as
 every other card with a genuine click target: Slack can't pin a button
