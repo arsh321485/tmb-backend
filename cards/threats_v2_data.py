@@ -243,18 +243,13 @@ def build_org_threats_card(state: dict, profile: dict | None = None, team_id: st
     "why" text, when a real plan exists for this workspace.
     """
     threats = THREATS
-    research_context = ""
     using_dynamic_profile = False
     if team_id:
         from .models_v2 import OrgThreatProfile
-        from plans.threat_ranking import rank_threats, sector_research_context
 
         approved_profile = OrgThreatProfile.objects(team_id=team_id, status="approved").first()
-        base_threats = approved_profile.threats if approved_profile else THREATS
+        threats = approved_profile.threats if approved_profile else THREATS
         using_dynamic_profile = approved_profile is not None
-
-        threats = rank_threats(team_id, base_threats)
-        research_context = sector_research_context(team_id)
 
     from .admins_v2_data import entitled_module_names
 
@@ -309,8 +304,6 @@ def build_org_threats_card(state: dict, profile: dict | None = None, team_id: st
         settings.BACKEND_URL, total_kept, counts, sector, region_text, regulation_text, module_summary
     )
     blocks = [{"type": "image", "image_url": image_url, "alt_text": "Organizational threats"}]
-    if research_context:
-        blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": f":mag: {research_context}"}]})
 
     # Strict step-by-step disclosure (sir's call): nothing below a level
     # shows until that level has been explicitly clicked -- no
@@ -420,11 +413,6 @@ def build_org_threats_card(state: dict, profile: dict | None = None, team_id: st
             blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "_Dropped — won't be part of this test._"}})
         else:
             mapped_services = []
-            if team_id and not active_item["custom"]:
-                from plans.threat_ranking import mapped_services_for_threat
-
-                mapped = mapped_services_for_threat(team_id, {"label": active_item["label"], "why": active_item["why"], "module": active_module})
-                mapped_services = [(s.get("name", "?"), s.get("rto", "unknown")) for s in mapped]
 
             # Rendered as a real image (sir's design) -- the threat's own
             # read-only detail (why it's critical, impact, mapped real

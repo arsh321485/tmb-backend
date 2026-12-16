@@ -36,9 +36,7 @@ class AdminSetup(me.Document):
 
     # Which modules this org actually uses (picked on the Admins screen,
     # before assigning owners) -- e.g. ["cyber"] for an org with no
-    # privacy/compliance scope. "plans_bia" isn't in this list: every org
-    # needs someone owning the plan upload regardless of which modules
-    # they picked.
+    # privacy/compliance scope.
     selected_modules = me.ListField(me.StringField(), default=lambda: ["cyber", "privacy"])
 
     # Threat Profile card's drill-down position -- which Module/
@@ -62,30 +60,10 @@ class AdminSetup(me.Document):
     # to click anything to refresh.
     teams_card_location = me.DictField(default=dict)
 
-    # Where the Upload & Analysis card is currently sitting -- same idea
-    # as teams_card_location: a DM upload finishing (plans/intake.py's
-    # handle_dm_message_event, called from home_tab/views.py) pushes a
-    # fresh card here instead of the admin having to manually refresh to
-    # see a file that finished processing minutes ago.
-    bia_upload_card_location = me.DictField(default=dict)
-
-    # Which page of the services-with-RTO table is currently showing on
-    # the Upload & Analysis card -- 5 services per page (sir's call:
-    # cramming all of them into one image made a long document's table
-    # unreadable), Next/Previous move this and redraw in place.
-    bia_services_page = me.IntField(default=0)
-
     # The real dedicated "testmyplan-threats-center" channel -- created
     # once per workspace the first time /testmyplan threats runs, reused
     # after that instead of creating a new channel every time.
     threats_center_channel_id = me.StringField(required=False)
-
-    # [slack_user_id, ...] -- who's already been proactively DMed the
-    # "Upload your BIA/BCP here" prompt (cards/bia_upload_v2_data.py),
-    # so clicking "Open DM with TestMyPlan" again doesn't re-send the
-    # same prompt into their DM every single time the Upload screen
-    # happens to redraw.
-    bia_upload_prompt_sent_to = me.ListField(me.StringField(), default=list)
 
     updated_at = me.DateTimeField(default=datetime.datetime.utcnow)
 
@@ -168,73 +146,6 @@ class OrgThreatProfile(me.Document):
     approved_at = me.DateTimeField(required=False)
 
     meta = {"collection": "org_threat_profiles", "strict": False}
-
-
-class DraftBiaRequest(me.Document):
-    """
-    "No BCP, don't want GRC" path -- client asked us to generate a draft
-    BIA/BCP instead of using the GRC Department option. org_name/website
-    come straight from the real OrgProfile (sir's call: already captured
-    at signup, never ask for it again inside Slack).
-
-    status "requested" is set the moment they ask, "completed" once a
-    real Plan exists from it, "failed" if the research subprocess
-    errored, timed out, or produced nothing usable -- see
-    plans/draft_generation.py. error_message is only set for "failed",
-    and is what the Slack screen shows instead of leaving the user
-    staring at "pending" forever with no explanation.
-    """
-
-    team_id = me.StringField(required=True, unique=True)
-    org_name = me.StringField(required=False)
-    website_url = me.StringField(required=False)
-    status = me.StringField(choices=("requested", "completed", "failed"), default="requested")
-    error_message = me.StringField(required=False)
-    requested_at = me.DateTimeField(default=datetime.datetime.utcnow)
-
-    meta = {"collection": "draft_bia_requests", "strict": False}
-
-
-class BiaQuestionnaire(me.Document):
-    """
-    Guided Q&A path that replaces GRC Department's ~4-week course and
-    the AI-generated draft's unreliable research pipeline (sir's call)
-    -- a step-by-step, ISO 22301:2019 clause 8.2.2 aligned form the
-    respondent fills in directly inside Slack, so the result is real
-    data from a real person instead of a guess. Ported from the
-    bia-capture reference project's engine.js/questionnaire.js.
-
-    One open questionnaire per team at a time (unique team_id). `step`
-    is one of "context", "activities", "assess" (working through
-    `activities`), "review", "approval", "approved".
-    Each entry in `activities` holds that activity's own impact/
-    recovery/resources answers plus the derived mtpd_minutes/rto_minutes/
-    tier computed from them -- same shape plans/resilience_map.py
-    produces, so the result slots into the existing Threat Profile
-    pipeline unmodified via Plan.resilience_map/generation_source.
-    """
-
-    team_id = me.StringField(required=True, unique=True)
-    started_by_user_id = me.StringField(required=False)
-    step = me.StringField(
-        choices=("context", "activities", "assess", "review", "approval", "approved"),
-        default="context",
-    )
-    context = me.DictField(default=dict)  # dept_purpose, dept_head, headcount, sites, peak_periods
-    activities = me.ListField(me.DictField(), default=list)  # [{name, description, impact:{}, recovery:{}, resources:{}, mtpd_minutes, rto_minutes, tier}]
-    activities_page = me.IntField(default=0)
-    review_page = me.IntField(default=0)
-    approval_page = me.IntField(default=0)
-    attested_by_user_id = me.StringField(required=False)
-    attested_at = me.DateTimeField(required=False)
-    approver_user_id = me.StringField(required=False)
-    approved_by_user_id = me.StringField(required=False)
-    approved_at = me.DateTimeField(required=False)
-    dept_head_approved_by_user_id = me.StringField(required=False)
-    dept_head_approved_at = me.DateTimeField(required=False)
-    created_at = me.DateTimeField(default=datetime.datetime.utcnow)
-
-    meta = {"collection": "bia_questionnaires", "strict": False}
 
 
 class Team(me.Document):

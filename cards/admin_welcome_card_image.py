@@ -19,19 +19,17 @@ from .card_image_common import (
 
 # Bump this whenever render_admin_welcome_card_image's drawing changes
 # -- see get_admin_welcome_card_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v11"
+_TEMPLATE_VERSION = "v12"
 
 _STEPS_WITH_MODULE_PICK = [
     ("01", "Select modules", "Cybersecurity, Privacy and more"),
-    ("02", "Upload your BCP", "We extract RTOs and critical services"),
-    ("03", "Staff teams", "A primary and backup for every role"),
-    ("04", "Trigger a drill", "Now, scheduled, or as a surprise"),
+    ("02", "Staff teams", "A primary and backup for every role"),
+    ("03", "Trigger a drill", "Now, scheduled, or as a surprise"),
 ]
 
 _STEPS_NO_MODULE_PICK = [
-    ("01", "Upload your BCP", "We extract RTOs and critical services"),
-    ("02", "Staff teams", "A primary and backup for every role"),
-    ("03", "Trigger a drill", "Now, scheduled, or as a surprise"),
+    ("01", "Staff teams", "A primary and backup for every role"),
+    ("02", "Trigger a drill", "Now, scheduled, or as a surprise"),
 ]
 
 

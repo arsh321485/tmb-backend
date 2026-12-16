@@ -19,18 +19,13 @@ from .card_image_common import (
 # Bump this whenever render_home_tab_welcome_card_image's drawing
 # changes -- see get_home_tab_welcome_card_image_url's cache-key
 # comment below.
-_TEMPLATE_VERSION = "v3"
+_TEMPLATE_VERSION = "v4"
 
 _ROWS = [
     (
-        "clip",
-        "To upload your BIA/BCP, open Messages (the next tab) and send the file there",
-        "I'll read it automatically.",
-    ),
-    (
         "compass",
-        "Admins, Threat Profile, Teams and Trigger are all waiting for you",
-        "in that same conversation.",
+        "Welcome, Admins, Threat Profile, Teams and Trigger are all waiting for you",
+        "open Messages (the next tab) to get started.",
     ),
 ]
 
@@ -135,7 +130,7 @@ def render_home_tab_welcome_card_image() -> bytes:
 
 def get_home_tab_welcome_card_image_url(backend_url: str) -> str:
     # Fixed content -- no per-viewer data -- so the cache key is just
-    # the template version, same as upload_intro_card_image.py.
+    # the template version.
     key = hashlib.sha1(_TEMPLATE_VERSION.encode("utf-8")).hexdigest()[:20]
     filename = f"home_tab_welcome_{key}.png"
     path = GENERATED_DIR / filename

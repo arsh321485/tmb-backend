@@ -775,20 +775,6 @@ def build_teams_card(state: dict, people: list, slack_team_id: str = "") -> dict
         )
         blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "*Tough to do here, easy on this link*"}})
 
-    if slack_team_id:
-        from plans.resilience_gaps import suggested_teams_and_roles
-
-        suggestions = suggested_teams_and_roles(slack_team_id)
-        if suggestions["teams"] or suggestions["roles"]:
-            lines = [":bulb: *Suggested from your plan* -- add these yourself wherever they fit; nothing here is added automatically."]
-            if suggestions["teams"]:
-                lines.append("*Teams named in the plan:* " + ", ".join(suggestions["teams"]))
-            if suggestions["roles"]:
-                role_bits = [f"{r['title']}" + ("" if r["has_backup"] else " _(no backup in the plan)_") for r in suggestions["roles"]]
-                lines.append("*Roles named in the plan:* " + ", ".join(role_bits))
-            blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "\n".join(lines)}})
-            blocks.append({"type": "divider"})
-
     blocks.extend([
         {
             "type": "actions",

@@ -76,34 +76,10 @@ def save_admins_state(team_id: str, assigned: dict) -> None:
     setup.save()
 
 
-def load_bia_services_page(team_id: str) -> int:
-    setup = AdminSetup.objects(team_id=team_id).first()
-    return setup.bia_services_page if setup else 0
-
-
-def save_bia_services_page(team_id: str, page: int) -> None:
-    setup = _get_or_create(team_id)
-    setup.bia_services_page = page
-    setup.save()
-
-
 def save_selected_modules(team_id: str, selected_modules: list) -> None:
     setup = _get_or_create(team_id)
     setup.selected_modules = list(selected_modules)
     setup.save()
-
-
-def get_module_owner(team_id: str, module_id: str) -> str:
-    """The real Slack user id assigned to a module (e.g. "plans_bia"),
-    or "" if nobody's been assigned yet. Used to restrict Phase 1's
-    plan upload/confirm/lock to only the assigned Plans & BIA owner."""
-    setup = AdminSetup.objects(team_id=team_id).first()
-    if not setup:
-        return ""
-    owner = (setup.module_admins or {}).get(module_id, "")
-    # "invited:Name|email" means someone was invited by email but isn't
-    # a real Slack member yet -- not a usable Slack user id.
-    return "" if owner.startswith("invited:") else owner
 
 
 def _team_module_and_name(team_key: str) -> tuple:
@@ -167,19 +143,6 @@ def save_teams_card_location(team_id: str, channel_id: str, message_ts: str) -> 
 def load_teams_card_location(team_id: str) -> dict:
     setup = AdminSetup.objects(team_id=team_id).first()
     return dict(setup.teams_card_location) if setup and setup.teams_card_location else {}
-
-
-def save_bia_upload_card_location(team_id: str, channel_id: str, message_ts: str) -> None:
-    if not (channel_id and message_ts):
-        return
-    setup = _get_or_create(team_id)
-    setup.bia_upload_card_location = {"channel_id": channel_id, "message_ts": message_ts}
-    setup.save()
-
-
-def load_bia_upload_card_location(team_id: str) -> dict:
-    setup = AdminSetup.objects(team_id=team_id).first()
-    return dict(setup.bia_upload_card_location) if setup and setup.bia_upload_card_location else {}
 
 
 def load_dm_statuses(team_id: str) -> dict:

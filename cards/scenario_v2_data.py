@@ -84,20 +84,6 @@ def build_scenario_review_card(scenario_doc, breadcrumb: str, active_phase: str 
     doc_id = str(scenario_doc.id)
     approved = status == "approved"
 
-    mapped_services_text = ""
-    # Same real-service lookup shown under this breadcrumb everywhere
-    # else it appears (Threat Mapping, Step 6 · Configure test) -- kept
-    # consistent here too instead of this one screen being the odd one
-    # out without it.
-    if getattr(scenario_doc, "team_id", None) and getattr(scenario_doc, "threat_label", None):
-        from plans.threat_ranking import mapped_services_for_threat
-
-        mapped = mapped_services_for_threat(
-            scenario_doc.team_id, {"label": scenario_doc.threat_label, "why": "", "module": scenario_doc.module},
-        )
-        if mapped:
-            mapped_services_text = ", ".join(f"{s.get('name', '?')} (RTO {s.get('rto', 'unknown')})" for s in mapped)
-
     # Phase tabs moved to sit directly under the shared nav bar (sir's
     # call, live feedback) instead of below the image/context block --
     # built first so with_nav_bar_v2's prepended nav bar is immediately
@@ -149,8 +135,6 @@ def build_scenario_review_card(scenario_doc, breadcrumb: str, active_phase: str 
             {"type": "header", "text": {"type": "plain_text", "text": ":mag: Review Scenario — Phases, Injects & Decisions", "emoji": True}},
             {"type": "section", "text": {"type": "mrkdwn", "text": _bold_breadcrumb(breadcrumb)}},
         ]
-        if mapped_services_text:
-            blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": f":floppy_disk: *Service(s) affected:* {mapped_services_text}"}]})
         if approved:
             blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": ":white_check_mark: *Approved*"}]})
         blocks.append({"type": "divider"})
@@ -178,8 +162,6 @@ def build_scenario_review_card(scenario_doc, breadcrumb: str, active_phase: str 
         ]
         image_url = get_scenario_review_image_url(settings.BACKEND_URL, _breadcrumb_parts(breadcrumb), approved, phase_injects)
         blocks.append({"type": "image", "image_url": image_url, "alt_text": "Phases, injects & decisions"})
-        if mapped_services_text:
-            blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": f":floppy_disk: *Service(s) affected:* {mapped_services_text}"}]})
         blocks.append({"type": "divider"})
 
     if active_phase == _CONSEQUENCES_TAB:

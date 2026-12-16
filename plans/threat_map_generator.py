@@ -46,11 +46,6 @@ Threat: {label}
 Module: {module}
 Why this threat applies to this organization: {why}
 
-The organization's real critical processes/systems (from their BIA/BCP) -- prefer incidents \
-and causes that would realistically hit one of THESE specific things over a generic industry \
-example, whenever one plausibly fits this threat:
-{services_block}
-
 List exactly 2 realistic incidents this threat could cause, each with exactly 2 realistic root \
 causes. Keep names short (a few words), like a real incident-response taxonomy entry.
 
@@ -81,24 +76,12 @@ def generate_threat_map(label: str, module: str, why: str, team_id: str = "") ->
     Returns [{"id","name","causes":[{"id","name"}, ...]}] for this one
     threat, or None if both AI providers failed.
 
-    Confirmed live (admin feedback): generating Incident/Cause from
-    just the threat's own label/why, with no visibility into the
-    org's real BIA/BCP data, risked incidents/causes that felt
-    disconnected from that specific organization -- same real services
-    Agent 2 (scenario_generator.py) already reads are passed in here
-    too now, so Incident/Cause can name real critical processes
-    whenever one plausibly fits, instead of staying generic.
+    Runs off just the threat's own label/why (sir's call: BIA/BCP
+    upload is removed, so there's no real org-specific process/system
+    data to pass in here anymore -- `team_id` is kept in the signature
+    only because callers still pass it, unused).
     """
-    services_block = "Not available -- no BIA/BCP uploaded yet, or no real services on file."
-    if team_id:
-        from .models import Plan
-
-        plan = Plan.objects(slack_team_id=team_id, resilience_map__ne=None).order_by("-created_at").first()
-        services = (plan.resilience_map or {}).get("services", []) if plan else []
-        if services:
-            services_block = "\n".join(f"- {s.get('name', '?')} (RTO {s.get('rto', 'unknown')})" for s in services[:10])
-
-    prompt = _PROMPT_TEMPLATE.format(label=label, module=module, why=why or "not specified", services_block=services_block)
+    prompt = _PROMPT_TEMPLATE.format(label=label, module=module, why=why or "not specified")
 
     raw = generate(prompt, system=_SYSTEM_PROMPT, max_tokens=2048, temperature=0.4)
     incidents = _parse_json_response(raw) if raw is not None else None

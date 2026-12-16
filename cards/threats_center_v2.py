@@ -81,10 +81,6 @@ def read_current_state(message_blocks: list) -> dict:
 
 def build_threats_center_card(state: dict, team_id: str = "") -> dict:
     threats = THREATS
-    if team_id:
-        from plans.threat_ranking import rank_threats
-
-        threats = rank_threats(team_id, THREATS)
 
     fixed_state = state.get("fixed", {})
     active_module = state.get("active_module") or MODULES[0]

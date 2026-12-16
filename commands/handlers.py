@@ -5,9 +5,8 @@ These return plain dicts shaped like Slack's "message" response format
 (https://api.slack.com/interactivity/slash-commands#responding_immediate_response).
 
 `run`, `status`, `pause` and `abort` operate on a real Exercise record and
-a real auto-provisioned Slack channel (A6). `gaps` and `plans` operate on
-real Plan records uploaded via DM (B1, B2, B4, B8). Everything is scoped
-by `team_id`, and every Slack API call uses that workspace's own bot
+a real auto-provisioned Slack channel (A6). Everything is scoped by
+`team_id`, and every Slack API call uses that workspace's own bot
 token -- never a different client's.
 """
 
@@ -30,11 +29,9 @@ from exercises.slack_channels import (
 # Slack renders an @-mention in slash command text as "<@U0123|handle>" or
 # just "<@U0123>" -- pull the user ID out of either form.
 _MENTION_PATTERN = re.compile(r"<@([A-Z0-9]+)(?:\|[^>]*)?>")
-from plans.models import Plan
-from plans.scenario_mapping import map_plan_coverage
 from workspaces.models import get_bot_token
 
-SUPPORTED_SUBCOMMANDS = ["run", "status", "gaps", "plans", "pause", "abort", "threats"]
+SUPPORTED_SUBCOMMANDS = ["run", "status", "pause", "abort", "threats"]
 
 
 def _ephemeral(text):
@@ -141,54 +138,6 @@ def handle_status(args, user_id, channel_id, team_id):
     )
 
 
-def handle_gaps(args, user_id, channel_id, team_id):
-    plans = Plan.objects(
-        slack_team_id=team_id, slack_channel_id=channel_id, is_latest=True
-    ).order_by("-created_at")
-    if not plans:
-        return _ephemeral(
-            "*No plans uploaded in this channel yet.* DM a DOCX/PDF/XLSX "
-            "plan to the app first."
-        )
-
-    lines = []
-    for plan in plans:
-        if not plan.gaps:
-            lines.append(f"*{plan.filename}* (v{plan.version}) -- :white_check_mark: no gaps found.")
-            continue
-        gap_lines = "\n".join(f"  - {g['message']}" for g in plan.gaps)
-        lines.append(f"*{plan.filename}* (v{plan.version}) -- {len(plan.gaps)} gap(s):\n{gap_lines}")
-
-    return _ephemeral("\n\n".join(lines))
-
-
-def handle_plans(args, user_id, channel_id, team_id):
-    plans = Plan.objects(
-        slack_team_id=team_id, slack_channel_id=channel_id, is_latest=True
-    ).order_by("-created_at")
-    if not plans:
-        return _ephemeral(
-            "*No plans uploaded in this channel yet.* Drop a DOCX/PDF/XLSX "
-            "file into a DM with the app to add one."
-        )
-
-    lines = []
-    for p in plans:
-        coverage = map_plan_coverage(p)
-        tested_count = len(coverage["tested_sections"])
-        total_sections = tested_count + len(coverage["untested_sections"])
-        coverage_note = (
-            f", {tested_count}/{total_sections} section(s) exercised by a drill so far"
-            if total_sections
-            else ""
-        )
-        lines.append(
-            f"*{p.filename}* -- v{p.version}, status: `{p.status}`, "
-            f"{len(p.gaps)} gap(s){coverage_note}"
-        )
-    return _ephemeral("\n".join(lines))
-
-
 def handle_pause(args, user_id, channel_id, team_id):
     exercise = _active_exercise_for(user_id, team_id)
     if exercise is None:
@@ -218,8 +167,6 @@ def handle_abort(args, user_id, channel_id, team_id):
 _HANDLERS = {
     "run": handle_run,
     "status": handle_status,
-    "gaps": handle_gaps,
-    "plans": handle_plans,
     "pause": handle_pause,
     "abort": handle_abort,
     "threats": handle_threats,

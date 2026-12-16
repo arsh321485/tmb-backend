@@ -16,20 +16,15 @@ MODULE_ADMINS = [
     {"id": "cyber", "m": "Cybersecurity", "note": "Owns the threat map, IR drills and containment scoring"},
     {"id": "ot_ics", "m": "OT and ICS", "note": "Owns safety-first plant/OT response and containment"},
     {"id": "privacy", "m": "Privacy", "note": "Owns the 72-hour clock and regulator evidence"},
-    # Phase 1 (Read) -- A8/A9. Only this assigned person can upload the
-    # real plan document and confirm/lock what the AI extracts from it
-    # (enforced in plans/intake.py and cards/interactivity.py's resmap_*
-    # handlers), matching the proposal's "Plans & BIA owner" role.
-    {"id": "plans_bia", "m": "Plans & BIA", "note": "Owns uploading the real plan and confirming the resilience map"},
+    # "plans_bia" (Plans & BIA owner) removed along with the BIA/BCP
+    # upload feature it existed to own -- see the removal commit for
+    # what this entry looked like before.
     # A13-A17 -- no separate module/owner for this: sir's call. Teams &
     # Roles coverage alerts (no backup, decline with no coverage, 24h/48h
     # silence, a leaver) go straight to the workspace's first admin
     # (workspaces.models.get_first_admin) instead of a 4th assignable role.
 ]
 
-# Which of MODULE_ADMINS the admin can actually turn off -- "plans_bia"
-# isn't a toggle: every org needs someone owning the plan upload
-# regardless of which modules they picked.
 TOGGLEABLE_MODULES = ["cyber", "ot_ics", "privacy"]
 
 # Display names (threats_v2_data.MODULES / threat_map_v2_data's module

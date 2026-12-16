@@ -425,7 +425,6 @@ def _gather_knowledge(team_id: str, run) -> dict:
     either a real stored value or left out entirely.
     """
     from cards.models_v2 import AIExerciseRun, OrgProfile, OrgThreatProfile, RUN_STATUS_COMPLETED, Team, TeamMember
-    from plans.models import Plan
 
     knowledge: dict = {}
 
@@ -446,17 +445,6 @@ def _gather_knowledge(team_id: str, run) -> dict:
             {"label": t.get("label"), "module": t.get("module"), "why": t.get("why")}
             for t in threat_profile.threats
         ]
-
-    plan = Plan.objects(slack_team_id=team_id, is_latest=True).order_by("-created_at").first()
-    if plan:
-        knowledge["plan_on_file"] = {
-            "filename": plan.filename,
-            "status": plan.status,
-        }
-        if plan.resilience_map:
-            knowledge["resilience_map"] = plan.resilience_map
-        if plan.gaps:
-            knowledge["plan_gaps"] = plan.gaps
 
     role_assignments = [
         {
@@ -719,18 +707,7 @@ def _generate_decision_options(team_id: str, incident_name: str, inject_title: s
     hours to recovery" read, without ever writing to the real resilience
     map data (which stays exactly as approved).
     """
-    from plans.models import Plan
-
-    plan = Plan.objects(slack_team_id=team_id, is_latest=True).order_by("-created_at").first()
-    services = []
-    if plan and plan.resilience_map:
-        services = [s.get("name") for s in plan.resilience_map.get("services", []) if s.get("name")]
-
-    services_note = (
-        f"Pick affected_service from this real list only: {json.dumps(services)}."
-        if services
-        else "No resilience map services are on file -- set affected_service to \"\" for every option."
-    )
+    services_note = "No specific affected service is tracked -- set affected_service to \"\" for every option."
 
     prompt = (
         f"Live drill \"{incident_name}\". A new development just occurred: "

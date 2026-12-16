@@ -23,7 +23,6 @@ from . import inject_modal_v2
 from . import team_role_modal_v2
 from .admins_v2_data import build_admins_card
 from .admins_v2_data import read_current_state as read_admins_state
-from .bia_upload_v2_data import build_bia_upload_card
 from .nav_v2 import with_nav_bar_v2
 from .slack_members_v2 import get_workspace_people
 from . import teams_v2_data
@@ -171,18 +170,6 @@ def _redraw_admins(response_url: str, bot_token: str, current_user_id: str, stat
     _replace_message(response_url, with_nav_bar_v2(build_admins_card(state, people, current_user_id, _entitled_modules(team_id), team_id), "admins"))
 
 
-def _redraw_bia_upload(response_url: str, slack_team_id: str, channel_id: str = "", message_ts: str = "", user_id: str = "", bot_token: str = "") -> None:
-    _replace_message(
-        response_url,
-        with_nav_bar_v2(build_bia_upload_card(slack_team_id, user_id, bot_token), "bia_upload"),
-        bot_token=bot_token,
-        channel_id=channel_id,
-        message_ts=message_ts,
-    )
-    if slack_team_id and channel_id and message_ts:
-        persistence_v2.save_bia_upload_card_location(slack_team_id, channel_id, message_ts)
-
-
 def _advance_to_threat_profile(response_url: str, bot_token: str, slack_team_id: str, channel_id: str = "", message_ts: str = "") -> None:
     # Posts Threat Profile as a NEW message instead of editing this one
     # in place -- sir's call: editing in place keeps the viewer's scroll
@@ -239,17 +226,6 @@ def handle_block_action_v2(payload: dict) -> None:
     bot_token = get_bot_token(slack_team_id)
     top_channel_id = payload.get("channel", {}).get("id", "")
     top_message_ts = payload.get("message", {}).get("ts", "")
-
-    if action_id == "v2_bcp_activity_add_row":
-        # Click came from inside the still-open "Add activity" modal,
-        # not a message -- there's no channel/message/response_url to
-        # redraw here, just the view itself (views.update via its own
-        # id/hash), so this is handled entirely separately from every
-        # other action below.
-        from . import bia_questionnaire_v2
-
-        bia_questionnaire_v2.handle_add_activity_row(payload, bot_token)
-        return
 
     # Paywall gate (sir's call, confirmed): the Welcome card itself stays
     # real/clear the moment a workspace installs, but clicking away from
@@ -898,7 +874,6 @@ def handle_block_action_v2(payload: dict) -> None:
         state = read_admins_state(message_blocks)
         for mod in state.get("selected_modules") or ("cyber", "privacy"):
             state["assigned"][mod] = current_user_id
-        state["assigned"]["plans_bia"] = current_user_id
         state["expanded"] = None
         persistence_v2.save_admins_state(slack_team_id, state["assigned"])
         _redraw_admins(response_url, bot_token, current_user_id, state, slack_team_id)
@@ -917,13 +892,6 @@ def handle_block_action_v2(payload: dict) -> None:
         state["assigned"][mod_id] = current_user_id
         state["expanded"] = None
         persistence_v2.save_admins_state(slack_team_id, state["assigned"])
-        if mod_id == "plans_bia":
-            # Unlike the other modules' plain "you're admin" line, this
-            # is a real job card with next steps -- worth sending even
-            # when you assign it to yourself, not just when delegating
-            # to someone else (confirmed live: self-assigning showed no
-            # card at all before this).
-            admin_notify_v2.send_admin_assigned_dm(slack_team_id, mod_id, current_user_id, bot_token)
         _redraw_admins(response_url, bot_token, current_user_id, state, slack_team_id)
         return
 
@@ -975,374 +943,14 @@ def handle_block_action_v2(payload: dict) -> None:
         _redraw_admins(response_url, bot_token, current_user_id, state, slack_team_id)
         return
 
-    # "Continue" on Admins -- advances to Upload & Analysis (BIA/BCP upload).
+    # "Continue" on Admins -- advances straight to Threat Profile now
+    # that BIA/BCP upload is removed (sir's call: Threat Profile +
+    # Scenario generation run off the signup OrgProfile data alone).
     if action_id == "v2_admins_done":
-        from .bia_upload_v2_data import build_bia_optional_card, build_bia_question_card, should_ask_bia_optional, _latest_plan
+        from . import threat_profile_review_v2
 
-        if slack_team_id and _latest_plan(slack_team_id) is not None:
-            _redraw_bia_upload(response_url, slack_team_id, top_channel_id, top_message_ts, current_user_id, bot_token)
-        elif slack_team_id and should_ask_bia_optional(slack_team_id):
-            _replace_message(response_url, with_nav_bar_v2(build_bia_optional_card(), "bia_upload"))
-        else:
-            _replace_message(response_url, with_nav_bar_v2(build_bia_question_card(), "bia_upload"))
-            if slack_team_id and top_channel_id and top_message_ts:
-                persistence_v2.save_bia_upload_card_location(slack_team_id, top_channel_id, top_message_ts)
-        return
-
-    # Clicking the "Upload & Analysis" nav tab directly still jumps
-    # straight there, independent of where Admins' own Continue goes.
-    # A plan already on file means they already answered "Yes" by
-    # uploading it -- skip straight to the status screen instead of
-    # asking again.
-    if action_id == "v2_nav_jump__bia_upload":
-        from .bia_upload_v2_data import build_bia_optional_card, build_bia_question_card, should_ask_bia_optional, _latest_plan
-
-        if slack_team_id and _latest_plan(slack_team_id) is not None:
-            _redraw_bia_upload(response_url, slack_team_id, top_channel_id, top_message_ts, current_user_id, bot_token)
-        elif slack_team_id and should_ask_bia_optional(slack_team_id):
-            _replace_message(response_url, with_nav_bar_v2(build_bia_optional_card(), "bia_upload"))
-        else:
-            # Save the location here too (not just once a plan exists) so
-            # a draft generated from the "No BCP" branch, which starts
-            # from this exact screen, can still auto-refresh when ready.
-            _replace_message(response_url, with_nav_bar_v2(build_bia_question_card(), "bia_upload"))
-            if slack_team_id and top_channel_id and top_message_ts:
-                persistence_v2.save_bia_upload_card_location(slack_team_id, top_channel_id, top_message_ts)
-        return
-
-    if action_id == "v2_bia_have_doc_yes":
-        # A real "Yes" click (either "Yes, I have it" on the first
-        # screen, or "I have it now" on the GRC-options screen -- same
-        # action_id, same meaning) -- the only trigger that sends the
-        # upload-prompt DM. "Check again" below shares the same redraw
-        # but must NOT re-send it.
-        from .bia_upload_v2_data import send_upload_prompt_dm
-
-        if slack_team_id and current_user_id and bot_token:
-            send_upload_prompt_dm(slack_team_id, current_user_id, bot_token)
-        _redraw_bia_upload(response_url, slack_team_id, top_channel_id, top_message_ts, current_user_id, bot_token)
-        return
-
-    if action_id == "v2_bia_check_again":
-        _redraw_bia_upload(response_url, slack_team_id, top_channel_id, top_message_ts, current_user_id, bot_token)
-        return
-
-    if action_id in ("v2_bia_services_next", "v2_bia_services_prev"):
-        from .bia_upload_v2_data import _latest_plan, _services_groups
-
-        if slack_team_id:
-            plan = _latest_plan(slack_team_id)
-            if plan:
-                current_page = persistence_v2.load_bia_services_page(slack_team_id)
-                step = 1 if action_id == "v2_bia_services_next" else -1
-                _, total_pages, _, _ = _services_groups(plan, current_page)
-                new_page = max(0, min(current_page + step, total_pages - 1))
-                persistence_v2.save_bia_services_page(slack_team_id, new_page)
-        _redraw_bia_upload(response_url, slack_team_id, top_channel_id, top_message_ts, current_user_id, bot_token)
-        return
-
-    if action_id in ("v2_bia_have_doc_no", "v2_bcp_start"):
-        # GRC Department course and the old 6-step AI draft generator
-        # (v2_bia_generate_draft/DraftBiaRequest) are both retired as
-        # options here (sir's call) -- "Not yet" now goes straight into
-        # the guided Q&A, no intermediate choice screen.
-        from . import bia_questionnaire_v2
-
-        q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
-        _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_department_card(q, bot_token), "bia_upload"))
-        return
-
-    if action_id == "v2_bcp_context_open":
-        from . import bia_questionnaire_v2
-
-        trigger_id = payload.get("trigger_id", "")
-        q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
-        if trigger_id and bot_token:
-            bia_questionnaire_v2.open_context_modal(trigger_id, q, bot_token, top_channel_id, top_message_ts)
-        return
-
-    if action_id == "v2_bcp_subnav__department":
-        from . import bia_questionnaire_v2
-
-        q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
-        _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_department_card(q, bot_token), "bia_upload"))
-        return
-
-    if action_id == "v2_bcp_subnav__activities":
-        from . import bia_questionnaire_v2
-
-        q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
-        _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_activities_card(q), "bia_upload"))
-        return
-
-    if action_id == "v2_bcp_subnav__review":
-        from . import bia_questionnaire_v2
-
-        q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
-        _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_review_card(q), "bia_upload"))
-        return
-
-    if action_id == "v2_bcp_subnav__approval":
-        from . import bia_questionnaire_v2
-
-        q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
-        _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_approval_status_card(q), "bia_upload"))
-        return
-
-    if action_id in ("v2_bcp_activities_next", "v2_bcp_activities_prev"):
-        from . import bia_questionnaire_v2
-
-        q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
-        q.activities_page = q.activities_page + 1 if action_id == "v2_bcp_activities_next" else max(0, q.activities_page - 1)
-        q.save()
-        _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_activities_card(q), "bia_upload"))
-        return
-
-    if action_id in ("v2_bcp_review_next", "v2_bcp_review_prev"):
-        from . import bia_questionnaire_v2
-
-        q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
-        q.review_page = q.review_page + 1 if action_id == "v2_bcp_review_next" else max(0, q.review_page - 1)
-        q.save()
-        _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_review_card(q), "bia_upload"))
-        return
-
-    if action_id in ("v2_bcp_approval_next", "v2_bcp_approval_prev"):
-        from . import bia_questionnaire_v2
-
-        q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
-        q.approval_page = q.approval_page + 1 if action_id == "v2_bcp_approval_next" else max(0, q.approval_page - 1)
-        q.save()
-        for_dept_head = current_user_id == q.context.get("dept_head_user_id", "") and current_user_id != q.approver_user_id
-        show_subnav = current_user_id == q.approver_user_id == q.attested_by_user_id
-        card = bia_questionnaire_v2.build_approval_card(q, for_dept_head=for_dept_head, show_subnav=show_subnav)
-        _replace_message(response_url, with_nav_bar_v2(card, "bia_upload") if show_subnav else card)
-        return
-
-    if action_id == "v2_bcp_activity_add_open":
-        from . import bia_questionnaire_v2
-
-        trigger_id = payload.get("trigger_id", "")
-        q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
-        if trigger_id and bot_token:
-            bia_questionnaire_v2.open_add_activity_modal(trigger_id, q, bot_token, top_channel_id, top_message_ts)
-        return
-
-    if action_id == "v2_bcp_activity_remove":
-        from . import bia_questionnaire_v2
-
-        try:
-            idx = int(action.get("value", "-1"))
-        except ValueError:
-            idx = -1
-        bia_questionnaire_v2.remove_activity(slack_team_id, idx)
-        q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
-        _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_activities_card(q), "bia_upload"))
-        return
-
-    if action_id in ("v2_bcp_impact_open", "v2_bcp_recovery_open", "v2_bcp_resources_open"):
-        from . import bia_questionnaire_v2
-
-        trigger_id = payload.get("trigger_id", "")
-        q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
-        try:
-            idx = int(action.get("value", "0"))
-        except ValueError:
-            idx = 0
-        if trigger_id and bot_token:
-            opener = {
-                "v2_bcp_impact_open": bia_questionnaire_v2.open_impact_modal,
-                "v2_bcp_recovery_open": bia_questionnaire_v2.open_recovery_modal,
-                "v2_bcp_resources_open": bia_questionnaire_v2.open_resources_modal,
-            }[action_id]
-            opener(trigger_id, q, idx, bot_token, top_channel_id, top_message_ts)
-        return
-
-    if action_id == "v2_bcp_review_open":
-        from . import bia_questionnaire_v2
-
-        q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
-        _replace_message(response_url, with_nav_bar_v2(bia_questionnaire_v2.build_review_card(q), "bia_upload"))
-        return
-
-    if action_id == "v2_bcp_review_attest_open":
-        from . import bia_questionnaire_v2
-
-        trigger_id = payload.get("trigger_id", "")
-        q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
-        if trigger_id and bot_token:
-            bia_questionnaire_v2.open_review_attest_modal(trigger_id, q, bot_token, top_channel_id, top_message_ts)
-        return
-
-    if action_id == "v2_bcp_approve":
-        from . import bia_questionnaire_v2
-        import datetime
-
-        q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
-        q.approved_by_user_id = current_user_id
-        q.approved_at = datetime.datetime.utcnow()
-        q.save()
-        # Only wrap with the command-center top nav bar when this click
-        # came from the in-channel card the approver was already
-        # navigating (self-case). A DM'd copy -- to a genuinely
-        # different approver, or always to the dept head -- never had
-        # that nav to begin with, so showing it there is confusing/
-        # inappropriate for someone who isn't an admin (sir's catch).
-        in_channel = current_user_id == q.approver_user_id == q.attested_by_user_id
-        wrap = (lambda c: with_nav_bar_v2(c, "bia_upload")) if in_channel else (lambda c: c)
-        # Remembered so that, once the dept head approves separately
-        # (on her own DM, nowhere near this message), that click can
-        # still reach back and refresh THIS message too -- otherwise it
-        # was stuck on "Waiting on <dept head>" forever until the admin
-        # happened to manually refresh it (sir's catch).
-        if in_channel and slack_team_id and top_channel_id and top_message_ts:
-            persistence_v2.save_bia_upload_card_location(slack_team_id, top_channel_id, top_message_ts)
-        if bia_questionnaire_v2._dept_head_needs_approval(q) and not q.dept_head_approved_by_user_id:
-            dept_head_user_id = q.context.get("dept_head_user_id", "")
-            _replace_message(response_url, wrap(bia_questionnaire_v2.build_bia_status_card("Approved by you", waiting_on=[dept_head_user_id])))
-            return
-        bia_questionnaire_v2.approve_and_publish(q, current_user_id)
-        if in_channel:
-            # The real BIA Upload & Analysis results screen (services/
-            # RTO table, "Continue to Threat Profile") now has a real
-            # Plan to show -- approve_and_publish just created it. A bare
-            # "Approved and published" status card was a dead end with
-            # nowhere to go next (sir's catch); show the real next step
-            # directly instead of making the admin click back into it.
-            _redraw_bia_upload(response_url, slack_team_id, top_channel_id, top_message_ts, current_user_id, bot_token)
-        else:
-            _replace_message(response_url, wrap(bia_questionnaire_v2.build_bia_status_card("Approved and published", done=True)))
-        return
-
-    if action_id == "v2_bcp_dept_approve":
-        from . import bia_questionnaire_v2
-        import datetime
-
-        q = bia_questionnaire_v2._get_or_create(slack_team_id, current_user_id)
-        q.dept_head_approved_by_user_id = current_user_id
-        q.dept_head_approved_at = datetime.datetime.utcnow()
-        q.save()
-        # The dept head's click is always on her own standalone DM --
-        # never the command-center message -- so never add the admin
-        # top nav bar here (sir's catch, same reasoning as above).
-        if not q.approved_by_user_id:
-            _replace_message(response_url, bia_questionnaire_v2.build_bia_status_card("Approved by you", waiting_on=[q.approver_user_id]))
-            return
-        bia_questionnaire_v2.approve_and_publish(q, q.approved_by_user_id)
-        _replace_message(response_url, bia_questionnaire_v2.build_bia_status_card("Approved and published", done=True))
-        # The approver's own message (wherever it's actually sitting --
-        # the admin's in-channel card, most commonly) was left showing
-        # "Waiting on <dept head>" -- push the real outcome there too
-        # instead of leaving it stale until someone happens to re-open it.
-        if slack_team_id:
-            location = persistence_v2.load_bia_upload_card_location(slack_team_id)
-            if location.get("channel_id") and location.get("message_ts"):
-                from .bia_upload_v2_data import build_bia_upload_card
-
-                # Same real results screen as the self-approve case above,
-                # not the dead-end status card -- there's a real Plan to
-                # show now, with "Continue to Threat Profile" as the next
-                # step, rather than leaving the admin to click back in.
-                bia_questionnaire_v2._push_update(
-                    bot_token, location["channel_id"], location["message_ts"],
-                    build_bia_upload_card(slack_team_id, q.approver_user_id, bot_token),
-                )
-        return
-
-    if action_id == "v2_draft_review_open":
-        from .bia_upload_v2_data import _latest_plan
-        from .draft_confirmation_modal_v2 import open_modal
-
-        trigger_id = payload.get("trigger_id", "")
-        plan = _latest_plan(slack_team_id) if slack_team_id else None
-        if trigger_id and plan and bot_token:
-            open_modal(trigger_id, plan, bot_token, top_channel_id, top_message_ts)
-        return
-
-    if action_id == "v2_bia_edit_rtos":
-        from .bia_upload_v2_data import _latest_plan
-        from .edit_rtos_modal_v2 import open_modal
-
-        trigger_id = payload.get("trigger_id", "")
-        plan = _latest_plan(slack_team_id) if slack_team_id else None
-        if trigger_id and plan and bot_token:
-            open_modal(trigger_id, plan, bot_token, top_channel_id, top_message_ts)
-        return
-
-    if action_id == "v2_bia_add_service":
-        from .bia_upload_v2_data import _latest_plan
-        from .add_service_modal_v2 import open_modal
-
-        trigger_id = payload.get("trigger_id", "")
-        plan = _latest_plan(slack_team_id) if slack_team_id else None
-        if trigger_id and plan and bot_token:
-            open_modal(trigger_id, plan, bot_token, top_channel_id, top_message_ts)
-        return
-
-    if action_id == "v2_bia_change_file_ask":
-        from .bia_upload_v2_data import _latest_plan, build_bia_remove_confirm_card
-
-        plan = _latest_plan(slack_team_id) if slack_team_id else None
-        filename = plan.filename if plan else "the current file"
-        _replace_message(
-            response_url,
-            with_nav_bar_v2(build_bia_remove_confirm_card(slack_team_id, filename, current_user_id, bot_token), "bia_upload"),
-        )
-        return
-
-    if action_id in ("v2_bia_change_file_yes", "v2_bia_change_file_no"):
-        # "Yes" already opened the real DM via the button's own url (same
-        # redirect the old one-click button used) -- either way, back to
-        # the normal upload card instead of leaving the confirm screen up.
-        _redraw_bia_upload(response_url, slack_team_id, top_channel_id, top_message_ts, current_user_id, bot_token)
-        return
-
-    if action_id == "v2_bia_refresh":
-        from .bia_upload_v2_data import _latest_plan, build_draft_failed_card, build_draft_requested_card
-        from .models_v2 import DraftBiaRequest
-
-        draft_request = DraftBiaRequest.objects(team_id=slack_team_id).first() if slack_team_id else None
-        no_plan_yet = not slack_team_id or _latest_plan(slack_team_id) is None
-        if draft_request and no_plan_yet and draft_request.status == "failed":
-            _replace_message(response_url, with_nav_bar_v2(build_draft_failed_card(slack_team_id), "bia_upload"))
-            return
-        if draft_request and no_plan_yet and draft_request.status == "requested":
-            _replace_message(response_url, with_nav_bar_v2(build_draft_requested_card(slack_team_id), "bia_upload"))
-            return
-        _redraw_bia_upload(response_url, slack_team_id, top_channel_id, top_message_ts, current_user_id, bot_token)
-        return
-
-    # "Make changes" -- loops back to the upload step, same shape as the
-    # BIA/BCP-available No-branch and the org-details approval No-branch
-    # elsewhere in this flow (sir's flowchart: "No -- again change and show").
-    if action_id == "v2_ai_changes":
-        _redraw_bia_upload(response_url, slack_team_id, top_channel_id, top_message_ts, current_user_id, bot_token)
-        return
-
-    if action_id == "v2_ai_approve":
-        from plans.models import Plan
-
-        plan = Plan.objects(slack_team_id=slack_team_id, is_latest=True).order_by("-created_at").first() if slack_team_id else None
-        if plan is not None and plan.resilience_map_status != "approved":
-            plan.resilience_map_status = "approved"
-            plan.save()
-        _advance_to_threat_profile(response_url, bot_token, slack_team_id, top_channel_id, top_message_ts)
-        return
-
-    if action_id == "v2_bia_optional_yes":
-        from .bia_upload_v2_data import build_bia_question_card
-
-        _replace_message(response_url, with_nav_bar_v2(build_bia_question_card(), "bia_upload"))
-        if slack_team_id and top_channel_id and top_message_ts:
-            persistence_v2.save_bia_upload_card_location(slack_team_id, top_channel_id, top_message_ts)
-        return
-
-    if action_id == "v2_bia_optional_no":
-        # No plan exists in this branch (that's exactly why the optional
-        # question was asked instead of the mandatory upload flow) --
-        # skip straight to Threat Profile, same destination "Approve"
-        # goes to, just with nothing to mark approved first.
-        _advance_to_threat_profile(response_url, bot_token, slack_team_id, top_channel_id, top_message_ts)
+        if response_url:
+            _replace_message(response_url, with_nav_bar_v2(threat_profile_review_v2.build_review_card(slack_team_id), "threat_review"))
         return
 
     if action_id == "v2_nav_jump__teams":
@@ -2114,11 +1722,8 @@ def handle_block_action_v2(payload: dict) -> None:
 
         default_crit = None
         if slack_team_id:
-            from plans.threat_ranking import rank_threats
-
             approved_profile = OrgThreatProfile.objects(team_id=slack_team_id, status="approved").first()
-            base_threats = approved_profile.threats if approved_profile else THREATS
-            threats = rank_threats(slack_team_id, base_threats)
+            threats = approved_profile.threats if approved_profile else THREATS
             default_crit = next((t["default_crit"] for t in threats if t["key"] == doc.threat_id), None)
         state["active_crit"] = state["fixed"].get(doc.threat_id, default_crit)
 

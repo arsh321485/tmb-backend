@@ -1,6 +1,5 @@
 import json
 import logging
-import threading
 
 import mongoengine
 from django.http import JsonResponse
@@ -10,40 +9,11 @@ from django.views.decorators.http import require_POST
 from cards.intro_card_v2 import send_intro_dm
 from cards.slack_client import SlackApiError, publish_home_card
 from commands.slack_signature import SlackSignatureError, verify_slack_signature
-from plans.intake import handle_dm_message_event
 from workspaces.models import Workspace, get_bot_token
 
 from .models import ProcessedSlackEvent
 
 logger = logging.getLogger(__name__)
-
-
-def _handle_dm_message_then_refresh_wizard(event: dict, team_id: str, bot_token: str) -> None:
-    """
-    Wraps plans.intake.handle_dm_message_event (unmodified) so a DM
-    upload finishing also pushes a fresh Upload & Analysis card to the
-    new wizard, instead of the admin having to manually re-click
-    "Check again" to see a file that finished processing minutes ago.
-    Lives here, not in plans/intake.py, so that file stays untouched.
-    """
-    handle_dm_message_event(event, team_id, bot_token)
-
-    try:
-        from cards.bia_upload_v2_data import build_bia_upload_card
-        from cards.nav_v2 import with_nav_bar_v2
-        from cards.persistence_v2 import load_bia_upload_card_location
-        from cards.slack_client import SlackApiError, _call
-
-        location = load_bia_upload_card_location(team_id)
-        channel_id, message_ts = location.get("channel_id", ""), location.get("message_ts", "")
-        if channel_id and message_ts:
-            dm_user_id = event.get("user", "")
-            card = with_nav_bar_v2(build_bia_upload_card(team_id, dm_user_id, bot_token), "bia_upload")
-            _call("chat.update", bot_token, channel=channel_id, ts=message_ts, **card)
-    except SlackApiError:
-        logger.exception("Couldn't refresh Upload & Analysis card after a DM upload for team %s", team_id)
-    except Exception:
-        logger.exception("Unexpected error refreshing Upload & Analysis card for team %s", team_id)
 
 
 @csrf_exempt
@@ -88,28 +58,6 @@ def slack_events(request):
 
         elif event.get("type") == "team_join":
             _handle_team_join(event, team_id, bot_token)
-
-        elif (
-            event.get("type") == "message"
-            and event.get("files")
-            and "bot_id" not in event
-            and event.get("subtype") != "bot_message"
-        ):
-            # Real plan intake (B1/B2) -- any DM or channel message with
-            # a file attached gets parsed. Posts its own confirmation
-            # message (plans/intake.py) independent of any wizard.
-            #
-            # Backgrounded: this runs text extraction + two AI calls
-            # (Gemini structured extraction, NVIDIA resilience-map
-            # extraction) which can take well over Slack's own ~3s
-            # expectation for an Events API response (confirmed live --
-            # a real upload's confirmation took ~5 minutes because this
-            # was blocking the HTTP response the whole time). Same
-            # fire-and-forget fix as cards/views.py uses for
-            # interactivity.
-            threading.Thread(
-                target=_handle_dm_message_then_refresh_wizard, args=(event, team_id, bot_token), daemon=True
-            ).start()
 
     # Slack only cares that we returned 200 quickly; the real work above
     # is fire-and-forget from its point of view.
@@ -168,9 +116,6 @@ def _handle_app_home_opened(event, team_id, bot_token):
     it. Then briefly the real Welcome card. Both removed (sir's call) --
     every real screen (Welcome, Admins, Threat Profile, ...) is reached
     through the wizard's own message in its channel, not the Home tab.
-    One line left here pointing to where a BIA/BCP upload actually goes
-    (the DM to this app, under Messages), since that's the one thing
-    someone opening this tab might genuinely be looking for.
     """
     from django.conf import settings
 
