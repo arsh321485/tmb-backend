@@ -19,13 +19,12 @@ from .card_image_common import (
 
 # Bump this whenever render_admin_welcome_card_image's drawing changes
 # -- see get_admin_welcome_card_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v9"
+_TEMPLATE_VERSION = "v10"
 
 _STEPS = [
-    ("01", "Select modules", "Cybersecurity, Privacy and more"),
-    ("02", "Upload your BCP", "We extract RTOs and critical services"),
-    ("03", "Staff teams", "A primary and backup for every role"),
-    ("04", "Trigger a drill", "Now, scheduled, or as a surprise"),
+    ("01", "Upload your BCP", "We extract RTOs and critical services"),
+    ("02", "Staff teams", "A primary and backup for every role"),
+    ("03", "Trigger a drill", "Now, scheduled, or as a surprise"),
 ]
 
 
@@ -94,7 +93,7 @@ def render_admin_welcome_card_image(user_name: str) -> bytes:
     draw.text((pad + 40, y + 12), pill_text, font=pill_font, fill=TEAL)
     y += pill_h + gap_before_timeline
 
-    col_w = (width - pad * 2) // 4
+    col_w = (width - pad * 2) // len(_STEPS)
     line_y = y + 8
     draw.line([(pad, line_y), (width - pad, line_y)], fill=INK, width=2)
 
