@@ -471,6 +471,21 @@ def reopen_profile(team_id: str) -> None:
     OrgThreatProfile.objects(team_id=team_id).update(set__status="draft", unset__approved_at=1)
 
 
+def threat_map_is_cached(team_id: str, key: str) -> bool:
+    """Cheap, no-AI-call check for whether ensure_threat_map would need
+    to generate (vs. just read a cached) incident/cause tree for this
+    threat -- lets a caller show a loading placeholder only when a real
+    AI call is actually about to happen."""
+    profile = OrgThreatProfile.objects(team_id=team_id).first()
+    if profile is None:
+        return False
+    threat = next((t for t in profile.threats if t.get("key") == key), None)
+    if threat is None:
+        return False
+    cached = threat.get("incidents")
+    return isinstance(cached, list) and bool(cached)
+
+
 def ensure_threat_map(team_id: str, key: str) -> list[dict]:
     """
     Returns this threat's incident/cause tree, generating and caching

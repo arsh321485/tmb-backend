@@ -603,10 +603,24 @@ def handle_block_action_v2(payload: dict) -> None:
         return
 
     if action_id.startswith("v2_threat_name_tab__"):
+        from . import threat_profile_review_v2
+
         state = read_current_state(message_blocks)
         saved = persistence_v2.load_threats_state(slack_team_id)
         state["fixed"], state["custom"] = saved["fixed"], saved["custom"]
-        state["active_threat"] = action.get("value", "")
+        threat_key = action.get("value", "")
+        state["active_threat"] = threat_key
+
+        # First time this threat's Incident tabs are opened, build_org_
+        # threats_card below blocks on a real AI call (ensure_threat_map)
+        # -- confirmed live, a ~2s pause with nothing shown. Every later
+        # visit reads the cached incident/cause tree and is instant, so
+        # only show this placeholder when generation is actually about
+        # to happen.
+        if slack_team_id and threat_key and not threat_profile_review_v2.threat_map_is_cached(slack_team_id, threat_key):
+            placeholder = {"blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": ":hourglass_flowing_sand: *Mapping this threat...* this takes a couple of seconds, one time only."}}]}
+            _replace_message(response_url, placeholder, bot_token, top_channel_id, top_message_ts)
+
         _redraw_threats(response_url, state, slack_team_id, bot_token, top_channel_id, top_message_ts)
         return
 
