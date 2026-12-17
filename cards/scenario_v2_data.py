@@ -90,17 +90,15 @@ def build_scenario_review_card(scenario_doc, breadcrumb: str, active_phase: str 
     # followed by these, not by a whole screen's worth of content first.
     blocks = [
         {
-            "type": "actions",
-            "elements": [
-                {
-                    "type": "button",
-                    "text": {"type": "plain_text", "text": "🔗 View on testmyplan.ai", "emoji": True},
-                    "action_id": "v2_scenario_open_portal",
-                    "value": doc_id,
-                },
-            ],
+            "type": "section",
+            "text": {"type": "mrkdwn", "text": "*Too small to read here -- tap the button for the full view.*"},
+            "accessory": {
+                "type": "button",
+                "text": {"type": "plain_text", "text": "🔗 View on testmyplan.ai", "emoji": True},
+                "action_id": "v2_scenario_open_portal",
+                "value": doc_id,
+            },
         },
-        {"type": "section", "text": {"type": "mrkdwn", "text": "*Too small to read here -- tap above for the full view.*"}},
     ]
     if phases_present:
         tab_elements = [
