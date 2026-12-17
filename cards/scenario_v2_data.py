@@ -102,7 +102,7 @@ def build_scenario_review_card(scenario_doc, breadcrumb: str, active_phase: str 
         },
         {"type": "section", "text": {"type": "mrkdwn", "text": "*Too small to read here -- tap above for the full view.*"}},
     ]
-    if phases_present or scenario_doc.consequence_injects:
+    if phases_present:
         tab_elements = [
             {
                 "type": "button",
@@ -113,16 +113,6 @@ def build_scenario_review_card(scenario_doc, breadcrumb: str, active_phase: str 
             }
             for idx, p in enumerate(phases_present)
         ]
-        if scenario_doc.consequence_injects:
-            tab_elements.append(
-                {
-                    "type": "button",
-                    "text": {"type": "plain_text", "text": "Consequences", "emoji": True},
-                    "action_id": "v2_scenario_phase_tab__consequences",
-                    "value": f"{doc_id}|{_CONSEQUENCES_TAB}|0",
-                    **({"style": "primary"} if active_phase == _CONSEQUENCES_TAB else {}),
-                }
-            )
         blocks.append({"type": "actions", "elements": tab_elements})
         blocks.append({"type": "divider"})
 
