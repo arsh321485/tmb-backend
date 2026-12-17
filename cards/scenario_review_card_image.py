@@ -32,7 +32,7 @@ from .card_image_common import (
 
 # Bump whenever render_scenario_review_image's drawing changes -- see
 # get_scenario_review_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v5"
+_TEMPLATE_VERSION = "v6"
 
 _APPROVED_BG = (223, 241, 238)
 _APPROVED_FG = TEAL
@@ -75,8 +75,10 @@ def render_scenario_review_image(
     # caps-heavy words look bolder at the same weight) -- every
     # breadcrumb value is bold now so Threat/Incident/Cause always look
     # like the same kind of text, not some lighter than others.
+    # Sir's call: label and value must read as the SAME size/weight,
+    # not a small label next to a big value -- one shared font for both.
     crumb_font = font(True, 18)
-    crumb_label_font = font(True, 12)
+    crumb_label_font = crumb_font
 
     title_font = font(True, 44)
 
@@ -164,7 +166,7 @@ def render_scenario_review_image(
                 draw.text((x, y), text, font=crumb_font, fill=MUTED)
                 x += draw.textlength(text, font=crumb_font)
             elif kind == "label":
-                draw.text((x, y + 4), text, font=crumb_label_font, fill=INK)
+                draw.text((x, y), text, font=crumb_label_font, fill=INK)
                 x += draw.textlength(text, font=crumb_label_font)
             else:
                 draw.text((x, y), text, font=crumb_font, fill=INK)
