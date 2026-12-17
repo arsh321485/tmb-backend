@@ -23,11 +23,10 @@ from .card_image_common import (
 # Bump this whenever render_trigger_training_card_image's drawing
 # changes -- see get_trigger_training_card_image_url's cache-key
 # comment below.
-_TEMPLATE_VERSION = "v4"
+_TEMPLATE_VERSION = "v5"
 
 _RECOMMENDED_BG = (250, 233, 210)
 _RECOMMENDED_FG = (184, 120, 40)
-_HIGHLIGHT = (214, 97, 23)
 
 _SPEAKER_ICON_BG = (250, 233, 210)
 _SPEAKER_ICON_FG = (184, 120, 40)
@@ -122,8 +121,8 @@ def render_trigger_training_card_image(breadcrumb_text: str) -> bytes:
     col_w = (width - pad * 2 - col_gap) // 2
     for i, (icon_key, tag, label, desc, highlighted) in enumerate(options):
         bx = pad + i * (col_w + col_gap)
-        outline_color = _HIGHLIGHT if highlighted else CARD_BORDER
-        outline_width = 3 if highlighted else 2
+        outline_color = CARD_BORDER
+        outline_width = 2
         draw.rounded_rectangle([bx, y, bx + col_w, y + option_h], radius=14, fill=CARD_BG, outline=outline_color, width=outline_width)
 
         icon_size = 44
