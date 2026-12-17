@@ -19,7 +19,7 @@ from .card_image_common import (
     draw_footer_bar, font, wrap,
 )
 
-_TEMPLATE_VERSION = "v4"
+_TEMPLATE_VERSION = "v5"
 
 _BAR_TRACK = (230, 227, 221)
 _ACTUAL_RED = (190, 40, 50)

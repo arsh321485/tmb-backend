@@ -28,7 +28,7 @@ from .card_image_common import (
 
 # Bump whenever render_teams_card_image's drawing changes -- see
 # get_teams_card_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v5"
+_TEMPLATE_VERSION = "v6"
 
 _BAR_TRACK = (230, 227, 221)
 

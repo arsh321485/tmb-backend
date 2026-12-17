@@ -23,7 +23,7 @@ from .card_image_common import (
 # Bump this whenever render_trigger_training_card_image's drawing
 # changes -- see get_trigger_training_card_image_url's cache-key
 # comment below.
-_TEMPLATE_VERSION = "v3"
+_TEMPLATE_VERSION = "v4"
 
 _RECOMMENDED_BG = (250, 233, 210)
 _RECOMMENDED_FG = (184, 120, 40)

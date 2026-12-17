@@ -27,7 +27,7 @@ from .card_image_common import (
 
 # Bump this whenever render_ack_card_image's drawing changes -- see
 # get_ack_card_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v9"
+_TEMPLATE_VERSION = "v10"
 
 _DARK_BG = (20, 20, 20)
 _WHITE = (255, 255, 255)

@@ -22,7 +22,7 @@ from .card_image_common import (
 # Bump this whenever render_draft_requested_card_image's drawing
 # changes -- see get_draft_requested_card_image_url's cache-key
 # comment below.
-_TEMPLATE_VERSION = "v5"
+_TEMPLATE_VERSION = "v6"
 
 _ICON_BG = (223, 236, 252)
 _ICON_FG = (40, 80, 150)

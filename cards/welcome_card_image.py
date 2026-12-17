@@ -22,7 +22,7 @@ from .card_image_common import (
 
 # Bump this whenever render_welcome_card_image's drawing changes -- see
 # get_welcome_card_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v23"
+_TEMPLATE_VERSION = "v24"
 
 _PILL_LINE_H = 30
 

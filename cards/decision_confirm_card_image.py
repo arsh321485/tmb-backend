@@ -20,7 +20,7 @@ from .card_image_common import (
 # Bump this whenever render_decision_confirm_card_image's drawing
 # changes -- see get_decision_confirm_card_image_url's cache-key
 # comment below.
-_TEMPLATE_VERSION = "v6"
+_TEMPLATE_VERSION = "v7"
 
 
 def render_decision_confirm_card_image(letter: str, option_text: str, role: str, time_to_decide: str, next_text: str) -> bytes:

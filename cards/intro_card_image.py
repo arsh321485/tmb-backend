@@ -19,7 +19,7 @@ from .card_image_common import (
 
 # Bump this whenever render_intro_card_image's drawing changes -- see
 # get_intro_card_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v6"
+_TEMPLATE_VERSION = "v7"
 
 _ICON_BG = (252, 234, 234)
 _ICON_FG = (60, 58, 58)

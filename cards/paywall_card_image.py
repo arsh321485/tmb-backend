@@ -24,7 +24,7 @@ from .card_image_common import (
 
 # Bump this whenever render_plan_card_image's drawing changes -- see
 # get_plan_card_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v2"
+_TEMPLATE_VERSION = "v3"
 
 
 def render_plan_card_image(title: str, price: str, body: str) -> bytes:

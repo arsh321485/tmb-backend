@@ -48,11 +48,6 @@ INK = (17, 24, 28)
 MUTED = (110, 118, 125)
 TEAL = (14, 110, 105)
 TEAL_BG = (223, 241, 238)
-# Brighter accent used only for the footer bar's middle segment -- sir's
-# call: the dark TEAL above (used elsewhere for badges/checkmarks) read
-# as too dark there; this lighter turquoise is the closest match to the
-# reference color he pointed at.
-FOOTER_TEAL = (74, 199, 183)
 CARD_BG = (255, 255, 255)
 CARD_BORDER = (225, 222, 216)
 PURPLE = (124, 103, 196)
@@ -201,15 +196,17 @@ def draw_tmp_logo(img: Image.Image, draw: ImageDraw.ImageDraw, pad: int, wordmar
 
 
 def draw_footer_bar(draw: ImageDraw.ImageDraw, width: int, height: int, footer_h: int = 10) -> None:
-    """Full-width red / teal / red footer bar along the very bottom
+    """Full-width red / yellow / red footer bar along the very bottom
     edge -- replaces the old left-edge accent bar in sir's rebrand.
-    Three segments (red, then teal, then red again), not a two-tone
-    split. Middle segment changed from yellow to teal per sir's call."""
+    Three segments (red, then yellow, then red again), not a two-tone
+    split. Middle segment is the same yellow as the TMP logo's own
+    "Prepared" tag -- back from teal per sir's call, so every card ends
+    on the actual logo colors (red/black/yellow), not an unrelated one."""
     y0 = height - footer_h
     mid_start = int(width * 0.73)
     mid_end = int(width * 0.88)
     draw.rectangle([0, y0, mid_start, height], fill=BRAND_RED)
-    draw.rectangle([mid_start, y0, mid_end, height], fill=FOOTER_TEAL)
+    draw.rectangle([mid_start, y0, mid_end, height], fill=BRAND_YELLOW)
     draw.rectangle([mid_end, y0, width, height], fill=BRAND_RED)
 
 

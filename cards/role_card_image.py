@@ -30,7 +30,7 @@ from .card_image_common import (
 
 # Bump this whenever render_role_card_image's drawing changes -- see
 # get_role_card_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v14"
+_TEMPLATE_VERSION = "v15"
 
 _HIGHLIGHT_BG = (253, 223, 223)
 

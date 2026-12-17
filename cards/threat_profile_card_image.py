@@ -25,7 +25,7 @@ from .card_image_common import (
 
 # Bump whenever render_threat_profile_card_image's drawing changes --
 # see get_threat_profile_card_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v11"
+_TEMPLATE_VERSION = "v12"
 
 # Maroon for Critical, red for High, orange for Medium -- three visibly
 # different colors instead of Critical/High sharing the same red.

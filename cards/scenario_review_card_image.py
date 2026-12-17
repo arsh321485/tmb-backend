@@ -32,7 +32,7 @@ from .card_image_common import (
 
 # Bump whenever render_scenario_review_image's drawing changes -- see
 # get_scenario_review_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v10"
+_TEMPLATE_VERSION = "v11"
 
 _APPROVED_BG = (223, 241, 238)
 _APPROVED_FG = TEAL

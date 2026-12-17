@@ -25,7 +25,7 @@ from .card_image_common import (
 
 # Bump this whenever render_module_select_card_image's drawing changes
 # -- see get_module_select_card_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v11"
+_TEMPLATE_VERSION = "v12"
 
 _ICON_BG = (252, 230, 230)
 _ICON_FG = (60, 58, 58)

@@ -19,7 +19,7 @@ from .card_image_common import GENERATED_DIR, cache_write, draw_footer_bar, font
 
 # Bump this whenever render_live_status_card_image's drawing changes --
 # see get_live_status_card_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v3"
+_TEMPLATE_VERSION = "v4"
 
 _DARK_BG = (20, 20, 20)
 _DARK_CARD = (38, 38, 38)

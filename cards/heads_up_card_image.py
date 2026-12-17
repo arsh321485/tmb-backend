@@ -27,7 +27,7 @@ from .card_image_common import (
 
 # Bump this whenever render_heads_up_card_image's drawing changes --
 # see get_heads_up_card_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v7"
+_TEMPLATE_VERSION = "v8"
 
 _BADGE_BG = (247, 231, 210)
 _BADGE_BORDER = (224, 189, 135)

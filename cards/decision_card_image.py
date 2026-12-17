@@ -26,7 +26,7 @@ from .card_image_common import (
 
 # Bump this whenever render_decision_card_image's drawing changes --
 # see get_decision_card_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v7"
+_TEMPLATE_VERSION = "v8"
 
 _DARK_BG = (20, 20, 20)
 _TAB_BG = (38, 38, 38)

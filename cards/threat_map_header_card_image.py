@@ -23,7 +23,7 @@ from .card_image_common import (
 
 # Bump whenever render_threat_map_header_image's drawing changes -- see
 # get_threat_map_header_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v6"
+_TEMPLATE_VERSION = "v7"
 
 _MAROON = (111, 22, 22)
 _ORANGE = (184, 120, 40)

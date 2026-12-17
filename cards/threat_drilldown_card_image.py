@@ -29,7 +29,7 @@ from .card_image_common import (
 
 # Bump whenever either render function's drawing changes -- see the
 # two get_*_url functions' cache-key comments below.
-_TEMPLATE_VERSION = "v5"
+_TEMPLATE_VERSION = "v6"
 
 # ONE cream (BG) box with a single border -- no separate white inner
 # card and no left accent bar (sir's call: two nested boxes in two
