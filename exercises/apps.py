@@ -32,7 +32,7 @@ class ExercisesConfig(AppConfig):
             # touching Django/Mongo models before the app registry (and
             # the Mongo connection) has finished setting up.
             from cards.role_reminders_v2 import check_backup_timeout_activation, check_role_reminders, check_leavers
-            from cards.ai_drill_v2 import check_scheduled_ai_runs, escalate_overdue_ai_decisions
+            from cards.ai_drill_v2 import check_scheduled_ai_runs, escalate_overdue_ai_decisions, fire_ready_phase_gaps
 
             while True:
                 time.sleep(CHECK_INTERVAL_SECONDS)
@@ -70,5 +70,12 @@ class ExercisesConfig(AppConfig):
                         logger.info("Fired %d scheduled AI scenario run(s)", ai_fired)
                 except Exception:
                     logger.exception("Scheduled AI run check failed")
+
+                try:
+                    phase_gaps_fired = fire_ready_phase_gaps()
+                    if phase_gaps_fired:
+                        logger.info("Fired %d run(s) whose phase gap elapsed", phase_gaps_fired)
+                except Exception:
+                    logger.exception("Phase gap check failed")
 
         threading.Thread(target=_loop, daemon=True, name="drill-escalation-checker").start()

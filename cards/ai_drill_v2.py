@@ -22,6 +22,11 @@ logger = logging.getLogger(__name__)
 # deadline to escalate against.
 DEFAULT_RESPONSE_TIMER_MIN = 10
 
+# Fixed options the admin picks from at Trigger time (sir's call) -- one
+# gap length applies to every phase boundary in the run, not a separate
+# value per phase.
+PHASE_GAP_OPTIONS = [(0, "No gap"), (5, "5 minutes"), (10, "10 minutes"), (15, "15 minutes"), (30, "30 minutes")]
+
 
 def _resolve_recipient(team_id: str, role: str) -> str | None:
     """The real Slack user id currently primary for this exact role name,
@@ -87,7 +92,35 @@ def build_trigger_picker_card(scenario: GeneratedScenario) -> dict:
     }
 
 
-def build_timing_picker_card(scenario: GeneratedScenario, training_mode: bool, picked: str = "") -> dict:
+def build_phase_gap_picker_card(scenario: GeneratedScenario, training_mode: bool) -> dict:
+    """Asked right after the Training-mode choice, before When-to-run --
+    sir's call: back-to-back decision cards with zero breathing room
+    just get clicked through without being read. One fixed gap applies
+    at every phase boundary in this run (Identification -> Containment
+    -> ... ), not a separate value per phase."""
+    breadcrumb = f"{scenario.threat_label}  ›  {scenario.incident_name}  ›  {scenario.cause_name}"
+    value_suffix = f"{scenario.id}|{int(training_mode)}"
+    return {
+        "blocks": [
+            {"type": "section", "text": {"type": "mrkdwn", "text": f"*{breadcrumb}*\n\n*Pause between phases*\nHow long should people get between one phase ending and the next one's first card arriving?"}},
+            {
+                "type": "actions",
+                "elements": [
+                    {
+                        "type": "button",
+                        "text": {"type": "plain_text", "text": label, "emoji": True},
+                        "action_id": f"v2_ai_phase_gap__{minutes}",
+                        "value": value_suffix,
+                        **({"style": "primary"} if minutes == 0 else {}),
+                    }
+                    for minutes, label in PHASE_GAP_OPTIONS
+                ],
+            },
+        ]
+    }
+
+
+def build_timing_picker_card(scenario: GeneratedScenario, training_mode: bool, phase_gap_minutes: int = 0, picked: str = "") -> dict:
     """Same exact layout as the fixed-plan path's own Trigger/when-to-run
     screen (trigger_v2_data.build_trigger_card, same TRIGGERS list) --
     sir's call, same as build_trigger_picker_card above: one screen
@@ -95,7 +128,7 @@ def build_timing_picker_card(scenario: GeneratedScenario, training_mode: bool, p
     from .trigger_v2_data import TRIGGERS
 
     breadcrumb = f"{scenario.threat_label}  ›  {scenario.incident_name}  ›  {scenario.cause_name}"
-    value_suffix = f"{scenario.id}|{int(training_mode)}"
+    value_suffix = f"{scenario.id}|{int(training_mode)}|{phase_gap_minutes}"
     action_for_key = {"now": "v2_ai_trigger_now", "sched": "v2_ai_trigger_schedule_open", "surprise": "v2_ai_trigger_surprise"}
 
     # Rendered as a real image (sir's dark-theme design) -- logo+badge,
@@ -283,14 +316,14 @@ def build_run_status_card(run: AIExerciseRun, scenario: GeneratedScenario) -> di
 
 def start_run(
     scenario: GeneratedScenario, trigger_type: str, started_by: str, bot_token: str, scheduled_at=None,
-    origin_channel_id: str = "", training_mode: bool = False,
+    origin_channel_id: str = "", training_mode: bool = False, phase_gap_minutes: int = 0,
 ) -> AIExerciseRun:
     import datetime
 
     run = AIExerciseRun(
         team_id=scenario.team_id, scenario=scenario, trigger_type=trigger_type,
         started_by_slack_user_id=started_by, origin_channel_id=origin_channel_id,
-        training_mode=training_mode,
+        training_mode=training_mode, phase_gap_minutes=phase_gap_minutes,
         status=RUN_STATUS_SCHEDULED if scheduled_at else RUN_STATUS_RUNNING,
         scheduled_at=scheduled_at,
         started_at=None if scheduled_at else datetime.datetime.utcnow(),
@@ -364,9 +397,50 @@ def _fire_next_inject(run: AIExerciseRun, bot_token: str) -> None:
         _notify_participants_drill_complete(run, bot_token)
         return
 
+    # Admin-picked fixed pause (build_phase_gap_picker_card) at every
+    # phase boundary -- sir's call, back-to-back cards with zero
+    # breathing room just get clicked through without being read. Only
+    # applies when the NEXT inject starts a new phase, not between two
+    # injects already in the same phase, and never before the very
+    # first inject (current_seq is None then -- nothing to pause after).
+    if run.phase_gap_minutes and run.current_seq is not None:
+        current_inject = _find_inject(scenario, seq=run.current_seq)
+        current_phase = current_inject.get("phase") if current_inject else None
+        if next_inject.get("phase") != current_phase:
+            import datetime
+
+            now = datetime.datetime.utcnow()
+            if run.phase_gap_resume_at is None:
+                run.phase_gap_resume_at = now + datetime.timedelta(minutes=run.phase_gap_minutes)
+                run.save()
+                return
+            if now < run.phase_gap_resume_at:
+                return
+            run.phase_gap_resume_at = None
+
     run.current_seq = next_inject.get("seq")
     run.save()
     _send_inject_dm(run, next_inject, bot_token)
+
+
+def fire_ready_phase_gaps() -> int:
+    """Called from the same recurring background check as everything
+    else (exercises/apps.py) -- once a phase gap's wait time has
+    elapsed, actually fires that phase's first inject (re-running
+    _fire_next_inject finds the same next_inject again since
+    current_seq hasn't moved, and this time the gap has passed)."""
+    import datetime
+
+    from workspaces.models import get_bot_token
+
+    fired = 0
+    for run in AIExerciseRun.objects(status=RUN_STATUS_RUNNING, phase_gap_resume_at__lte=datetime.datetime.utcnow()):
+        bot_token = get_bot_token(run.team_id)
+        if not bot_token:
+            continue
+        _fire_next_inject(run, bot_token)
+        fired += 1
+    return fired
 
 
 def _notify_participants_drill_complete(run: AIExerciseRun, bot_token: str) -> None:

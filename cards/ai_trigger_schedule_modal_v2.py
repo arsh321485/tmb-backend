@@ -17,12 +17,15 @@ SLACK_API_BASE = "https://slack.com/api"
 CALLBACK_ID = "v2_ai_trigger_schedule_modal"
 
 
-def build_modal_view(scenario_id: str, channel_id: str = "", training_mode: bool = False) -> dict:
+def build_modal_view(scenario_id: str, channel_id: str = "", training_mode: bool = False, phase_gap_minutes: int = 0) -> dict:
     now = datetime.datetime.utcnow()
     return {
         "type": "modal",
         "callback_id": CALLBACK_ID,
-        "private_metadata": json.dumps({"scenario_id": scenario_id, "channel_id": channel_id, "training_mode": training_mode}),
+        "private_metadata": json.dumps({
+            "scenario_id": scenario_id, "channel_id": channel_id, "training_mode": training_mode,
+            "phase_gap_minutes": phase_gap_minutes,
+        }),
         "title": {"type": "plain_text", "text": "Schedule this scenario"},
         "submit": {"type": "plain_text", "text": "Schedule"},
         "close": {"type": "plain_text", "text": "Cancel"},
@@ -43,11 +46,11 @@ def build_modal_view(scenario_id: str, channel_id: str = "", training_mode: bool
     }
 
 
-def open_modal(trigger_id: str, scenario_id: str, channel_id: str, bot_token: str, training_mode: bool = False) -> None:
+def open_modal(trigger_id: str, scenario_id: str, channel_id: str, bot_token: str, training_mode: bool = False, phase_gap_minutes: int = 0) -> None:
     requests.post(
         f"{SLACK_API_BASE}/views.open",
         headers={"Authorization": f"Bearer {bot_token}"},
-        json={"trigger_id": trigger_id, "view": build_modal_view(scenario_id, channel_id, training_mode)},
+        json={"trigger_id": trigger_id, "view": build_modal_view(scenario_id, channel_id, training_mode, phase_gap_minutes)},
         timeout=10,
     )
 
@@ -64,6 +67,7 @@ def handle_submission(payload: dict, bot_token: str) -> None:
     scenario_id = meta.get("scenario_id", "")
     channel_id = meta.get("channel_id", "")
     training_mode = bool(meta.get("training_mode", False))
+    phase_gap_minutes = int(meta.get("phase_gap_minutes", 0) or 0)
     scenario = GeneratedScenario.objects(id=scenario_id).first() if scenario_id else None
     if not scenario:
         return
@@ -78,5 +82,5 @@ def handle_submission(payload: dict, bot_token: str) -> None:
     current_user_id = payload.get("user", {}).get("id", "")
     ai_drill_v2.start_run(
         scenario, "scheduled", current_user_id, bot_token, scheduled_at=scheduled_at,
-        origin_channel_id=channel_id, training_mode=training_mode,
+        origin_channel_id=channel_id, training_mode=training_mode, phase_gap_minutes=phase_gap_minutes,
     )

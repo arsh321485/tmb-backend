@@ -1576,19 +1576,37 @@ def handle_block_action_v2(payload: dict) -> None:
         if training_mode:
             ai_drill_v2.send_pre_notification(scenario, bot_token)
         if response_url:
-            _replace_message(response_url, with_nav_bar_v2(ai_drill_v2.build_timing_picker_card(scenario, training_mode), "trigger"))
+            _replace_message(response_url, with_nav_bar_v2(ai_drill_v2.build_phase_gap_picker_card(scenario, training_mode), "trigger"))
+        return
+
+    if action_id.startswith("v2_ai_phase_gap__"):
+        from . import ai_drill_v2
+        from .models_v2 import GeneratedScenario
+
+        phase_gap_minutes = int(action_id.removeprefix("v2_ai_phase_gap__"))
+        scenario_id, _, training_flag = action.get("value", "").partition("|")
+        scenario = GeneratedScenario.objects(id=scenario_id).first()
+        if not scenario or not bot_token:
+            return
+        if response_url:
+            _replace_message(
+                response_url,
+                with_nav_bar_v2(ai_drill_v2.build_timing_picker_card(scenario, training_flag == "1", phase_gap_minutes), "trigger"),
+            )
         return
 
     if action_id == "v2_ai_trigger_now":
         from . import ai_drill_v2
         from .models_v2 import GeneratedScenario
 
-        scenario_id, _, training_flag = action.get("value", "").partition("|")
+        scenario_id, _, rest = action.get("value", "").partition("|")
+        training_flag, _, phase_gap_flag = rest.partition("|")
         scenario = GeneratedScenario.objects(id=scenario_id).first()
         if not scenario or not bot_token:
             return
         run = ai_drill_v2.start_run(
             scenario, "now", current_user_id, bot_token, origin_channel_id=top_channel_id, training_mode=training_flag == "1",
+            phase_gap_minutes=int(phase_gap_flag) if phase_gap_flag.isdigit() else 0,
         )
         if top_channel_id and top_message_ts:
             run.live_channel_id, run.live_message_ts = top_channel_id, top_message_ts
@@ -1604,7 +1622,8 @@ def handle_block_action_v2(payload: dict) -> None:
         from . import ai_drill_v2
         from .models_v2 import GeneratedScenario
 
-        scenario_id, _, training_flag = action.get("value", "").partition("|")
+        scenario_id, _, rest = action.get("value", "").partition("|")
+        training_flag, _, phase_gap_flag = rest.partition("|")
         scenario = GeneratedScenario.objects(id=scenario_id).first()
         if not scenario or not bot_token:
             return
@@ -1615,6 +1634,7 @@ def handle_block_action_v2(payload: dict) -> None:
         run = ai_drill_v2.start_run(
             scenario, "surprise", current_user_id, bot_token, scheduled_at=scheduled_at,
             origin_channel_id=top_channel_id, training_mode=training_flag == "1",
+            phase_gap_minutes=int(phase_gap_flag) if phase_gap_flag.isdigit() else 0,
         )
         if response_url:
             _replace_message(response_url, with_nav_bar_v2(ai_drill_v2.build_run_status_card(run, scenario), "trigger"))
@@ -1624,9 +1644,13 @@ def handle_block_action_v2(payload: dict) -> None:
         from .ai_trigger_schedule_modal_v2 import open_modal
 
         trigger_id = payload.get("trigger_id", "")
-        scenario_id, _, training_flag = action.get("value", "").partition("|")
+        scenario_id, _, rest = action.get("value", "").partition("|")
+        training_flag, _, phase_gap_flag = rest.partition("|")
         if trigger_id and bot_token:
-            open_modal(trigger_id, scenario_id, top_channel_id, bot_token, training_mode=training_flag == "1")
+            open_modal(
+                trigger_id, scenario_id, top_channel_id, bot_token, training_mode=training_flag == "1",
+                phase_gap_minutes=int(phase_gap_flag) if phase_gap_flag.isdigit() else 0,
+            )
         return
 
     if action_id.startswith("v2_ai_decision_choose__"):

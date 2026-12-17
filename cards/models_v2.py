@@ -324,6 +324,20 @@ class AIExerciseRun(me.Document):
     # on -- None once every Main inject has been resolved.
     current_seq = me.IntField(required=False)
 
+    # Admin-picked at Trigger time (ai_drill_v2.build_phase_gap_picker_card) --
+    # a fixed pause, the same length at every phase boundary in this run
+    # (Identification -> Containment -> Eradication -> Recovery), not a
+    # per-phase setting. Sir's call: back-to-back cards read as "just
+    # click through fast" with no time to actually read anything; a
+    # forced breather between phases fixes that without touching the
+    # planned-vs-actual scoring math (still measured per response, from
+    # whenever that card actually went out).
+    phase_gap_minutes = me.IntField(default=0)
+    # Set the instant the last inject of a phase is answered and the
+    # next inject belongs to a new phase -- cleared once that gap has
+    # elapsed and the next phase's first inject actually fires.
+    phase_gap_resume_at = me.DateTimeField(required=False)
+
     started_by_slack_user_id = me.StringField(required=False)
     # Where the Trigger/Schedule button was clicked from -- so the report
     # can be posted back there automatically once the run completes,
