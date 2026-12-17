@@ -32,7 +32,7 @@ from .card_image_common import (
 
 # Bump whenever render_scenario_review_image's drawing changes -- see
 # get_scenario_review_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v4"
+_TEMPLATE_VERSION = "v5"
 
 _APPROVED_BG = (223, 241, 238)
 _APPROVED_FG = TEAL
@@ -164,7 +164,7 @@ def render_scenario_review_image(
                 draw.text((x, y), text, font=crumb_font, fill=MUTED)
                 x += draw.textlength(text, font=crumb_font)
             elif kind == "label":
-                draw.text((x, y + 4), text, font=crumb_label_font, fill=MUTED)
+                draw.text((x, y + 4), text, font=crumb_label_font, fill=INK)
                 x += draw.textlength(text, font=crumb_label_font)
             else:
                 draw.text((x, y), text, font=crumb_font, fill=INK)
