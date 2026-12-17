@@ -32,7 +32,7 @@ from .card_image_common import (
 
 # Bump whenever render_scenario_review_image's drawing changes -- see
 # get_scenario_review_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v6"
+_TEMPLATE_VERSION = "v7"
 
 _APPROVED_BG = (223, 241, 238)
 _APPROVED_FG = TEAL
@@ -122,7 +122,6 @@ def render_scenario_review_image(
 
     row_pad_x, row_pad_y = 24, 20
     title_font_card = font(True, 22)
-    meta_font = font(False, 15)
     msg_font = font(False, 19)
     prompt_font = font(True, 19)
     opt_font = font(False, 18)
@@ -214,7 +213,7 @@ def render_scenario_review_image(
         meta_text = f"To: {inj.get('role', '?')}"
         if inj.get("team_label"):
             meta_text += f"  ·  {inj['team_label']}"
-        draw.text((cx, cy), meta_text, font=meta_font, fill=MUTED)
+        draw.text((cx, cy), meta_text, font=font(True, 15), fill=INK)
         cy += 24
 
         for line in wrap(draw, inj.get("message", ""), msg_font, card_inner_w):
