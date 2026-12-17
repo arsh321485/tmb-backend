@@ -101,6 +101,7 @@ def build_scenario_review_card(scenario_doc, breadcrumb: str, active_phase: str 
         },
     ]
     if phases_present:
+        blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": "*PHASES*"}]})
         tab_elements = [
             {
                 "type": "button",
