@@ -1796,6 +1796,38 @@ def handle_block_action_v2(payload: dict) -> None:
         return
 
 
+    if action_id == "v2_home_drill_detail":
+        from . import ai_drill_v2
+        from .models_v2 import RUN_STATUS_COMPLETED, AIExerciseRun
+
+        trigger_id = payload.get("trigger_id", "")
+        run = AIExerciseRun.objects(id=action.get("value", "")).first()
+        if not (trigger_id and run and bot_token):
+            return
+
+        if run.status == RUN_STATUS_COMPLETED:
+            card = ai_drill_v2.build_drill_overview_card(run)
+            title = "Preparedness report"
+        else:
+            card = ai_drill_v2.build_run_status_card(run, run.scenario)
+            title = "Drill status"
+
+        view = {
+            "type": "modal",
+            "title": {"type": "plain_text", "text": title[:24]},
+            "close": {"type": "plain_text", "text": "Close"},
+            "blocks": card["blocks"],
+        }
+        try:
+            requests.post(
+                "https://slack.com/api/views.open",
+                headers={"Authorization": f"Bearer {bot_token}"},
+                json={"trigger_id": trigger_id, "view": view},
+            )
+        except requests.RequestException:
+            logger.exception("Home tab: failed to open drill-detail modal for run %s", run.id)
+        return
+
     if action_id == "v2_live_inject":
         trigger_id = payload.get("trigger_id", "")
         channel_id = payload.get("channel", {}).get("id", "")

@@ -114,21 +114,83 @@ def _handle_app_home_opened(event, team_id, bot_token):
     Was "25-app-home.json" -- a fixed mockup (31 plans, 74/100
     preparedness, Alex Morgan, etc.) with no real numbers behind any of
     it. Then briefly the real Welcome card. Both removed (sir's call) --
-    every real screen (Welcome, Admins, Threat Profile, ...) is reached
-    through the wizard's own message in its channel, not the Home tab.
-    """
-    from django.conf import settings
+    every real setup screen (Welcome, Admins, Threat Profile, ...) is
+    still reached through the wizard's own message in its channel, not
+    the Home tab.
 
-    from cards.home_tab_welcome_card_image import get_home_tab_welcome_card_image_url
+    This is now the real drill dashboard (sir's call) -- how many drills
+    have run, which one's currently live/scheduled (if any), and a
+    history list of past ones, each opening its real report. The wizard
+    nav (cards/nav_v2.py) is a setup flow, not a place for this to live
+    permanently.
+    """
+    from cards.models_v2 import RUN_STATUS_COMPLETED, RUN_STATUS_RUNNING, RUN_STATUS_SCHEDULED, AIExerciseRun
 
     slack_user_id = event.get("user", "")
-    image_url = get_home_tab_welcome_card_image_url(settings.BACKEND_URL)
-    card = {
-        "type": "home",
-        "blocks": [
-            {"type": "image", "image_url": image_url, "alt_text": "Welcome to TestMyPlan"},
-        ],
-    }
+
+    runs = list(AIExerciseRun.objects(team_id=team_id).order_by("-id"))
+    total_count = len(runs)
+    completed_count = sum(1 for r in runs if r.status == RUN_STATUS_COMPLETED)
+    current = next((r for r in runs if r.status in (RUN_STATUS_RUNNING, RUN_STATUS_SCHEDULED)), None)
+
+    blocks = [
+        {"type": "header", "text": {"type": "plain_text", "text": "Your drills", "emoji": True}},
+        {
+            "type": "section",
+            "text": {
+                "type": "mrkdwn",
+                "text": f"*{total_count}* drill{'s' if total_count != 1 else ''} run so far · *{completed_count}* completed",
+            },
+        },
+        {"type": "divider"},
+    ]
+
+    if current:
+        status_label = "LIVE NOW" if current.status == RUN_STATUS_RUNNING else "SCHEDULED"
+        scenario = current.scenario
+        blocks.append(
+            {
+                "type": "section",
+                "text": {
+                    "type": "mrkdwn",
+                    "text": f":rotating_light: *{status_label}* -- {scenario.threat_label} › {scenario.incident_name}",
+                },
+                "accessory": {
+                    "type": "button",
+                    "text": {"type": "plain_text", "text": "View", "emoji": True},
+                    "action_id": "v2_home_drill_detail",
+                    "value": str(current.id),
+                },
+            }
+        )
+        blocks.append({"type": "divider"})
+
+    past_runs = [r for r in runs if r.id != (current.id if current else None)][:10]
+    if past_runs:
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "*History*"}})
+        for run in past_runs:
+            scenario = run.scenario
+            when = run.ended_at or run.scheduled_at
+            when_text = when.strftime("%d %b %Y") if when else "—"
+            blocks.append(
+                {
+                    "type": "section",
+                    "text": {
+                        "type": "mrkdwn",
+                        "text": f"{scenario.threat_label} › {scenario.incident_name}\n_{when_text} · {run.status}_",
+                    },
+                    "accessory": {
+                        "type": "button",
+                        "text": {"type": "plain_text", "text": "View report", "emoji": True},
+                        "action_id": "v2_home_drill_detail",
+                        "value": str(run.id),
+                    },
+                }
+            )
+    elif not current:
+        blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": "_No drills run yet._"}]})
+
+    card = {"type": "home", "blocks": blocks}
 
     try:
         publish_home_card(slack_user_id, card, bot_token)
