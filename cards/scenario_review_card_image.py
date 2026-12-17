@@ -32,7 +32,7 @@ from .card_image_common import (
 
 # Bump whenever render_scenario_review_image's drawing changes -- see
 # get_scenario_review_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v7"
+_TEMPLATE_VERSION = "v8"
 
 _APPROVED_BG = (223, 241, 238)
 _APPROVED_FG = TEAL
@@ -137,7 +137,9 @@ def render_scenario_review_image(
         h = row_pad_y
         h += len(title_lines) * 28
         h += 20  # meta line
+        h += 20  # "INJECT" label
         h += len(msg_lines) * 26 + 10
+        h += 20  # "DECISION" label
         h += len(prompt_lines) * 26 + 10
         for opt in inj.get("options", []):
             opt_lines = wrap(measure_draw, opt.get("option_text", ""), opt_font, card_inner_w - 140)
@@ -216,11 +218,18 @@ def render_scenario_review_image(
         draw.text((cx, cy), meta_text, font=font(True, 15), fill=INK)
         cy += 24
 
+        # Sir's call: name each part plainly -- INJECT is the alert
+        # itself, DECISION is the question it's asking -- instead of
+        # leaving the reader to guess what each block of text is.
+        draw.text((cx, cy), "INJECT", font=font(True, 12), fill=MUTED)
+        cy += 20
         for line in wrap(draw, inj.get("message", ""), msg_font, card_inner_w):
             draw.text((cx, cy), line, font=msg_font, fill=INK)
             cy += 26
         cy += 8
 
+        draw.text((cx, cy), "DECISION", font=font(True, 12), fill=MUTED)
+        cy += 20
         for line in wrap(draw, inj.get("decision_question", ""), prompt_font, card_inner_w):
             draw.text((cx, cy), line, font=prompt_font, fill=INK)
             cy += 26
