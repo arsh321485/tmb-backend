@@ -616,10 +616,19 @@ def handle_block_action_v2(payload: dict) -> None:
         # -- confirmed live, a ~2s pause with nothing shown. Every later
         # visit reads the cached incident/cause tree and is instant, so
         # only show this placeholder when generation is actually about
-        # to happen.
+        # to happen. Shown on the SAME Threat Mapping screen the admin
+        # is already looking at (sir's call -- not a separate blank
+        # screen), same pattern as the "Writing the scenario..." note.
         if slack_team_id and threat_key and not threat_profile_review_v2.threat_map_is_cached(slack_team_id, threat_key):
-            placeholder = {"blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": ":hourglass_flowing_sand: *Mapping this threat...* this takes a couple of seconds, one time only."}}]}
-            _replace_message(response_url, placeholder, bot_token, top_channel_id, top_message_ts)
+            from . import org_setup_v2
+
+            profile = org_setup_v2.load_profile(slack_team_id)
+            loading_card = build_org_threats_card(state, profile, team_id=slack_team_id)
+            loading_card["blocks"].append({
+                "type": "context",
+                "elements": [{"type": "mrkdwn", "text": ":hourglass_flowing_sand: Mapping this threat -- this takes a couple of seconds, one time only."}],
+            })
+            _replace_message(response_url, with_nav_bar_v2(loading_card, "org_threats"), bot_token, top_channel_id, top_message_ts)
 
         _redraw_threats(response_url, state, slack_team_id, bot_token, top_channel_id, top_message_ts)
         return
@@ -969,10 +978,19 @@ def handle_block_action_v2(payload: dict) -> None:
         # (plans/threat_profile_generator.py) -- confirmed live, a 2-3s
         # pause with nothing shown. Every later visit just reads the
         # saved profile and is instant, so only show this placeholder
-        # when generation is actually about to happen.
+        # when generation is actually about to happen. Shown on the SAME
+        # Modules screen the admin is already looking at (sir's call --
+        # not a separate blank screen), same pattern as the Threat
+        # Mapping "Writing the scenario..." loading note.
         if slack_team_id and not OrgThreatProfile.objects(team_id=slack_team_id).first():
-            placeholder = {"blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": ":hourglass_flowing_sand: *Building your threat profile...* this takes a couple of seconds, one time only."}}]}
-            _replace_message(response_url, placeholder, bot_token, top_channel_id, top_message_ts)
+            state = read_admins_state(message_blocks)
+            people = get_workspace_people(bot_token)
+            loading_card = build_admins_card(state, people, current_user_id, _entitled_modules(slack_team_id), slack_team_id)
+            loading_card["blocks"].append({
+                "type": "context",
+                "elements": [{"type": "mrkdwn", "text": ":hourglass_flowing_sand: Building your threat profile -- this takes a couple of seconds, one time only."}],
+            })
+            _replace_message(response_url, with_nav_bar_v2(loading_card, "admins"), bot_token, top_channel_id, top_message_ts)
 
         if response_url:
             _replace_message(response_url, with_nav_bar_v2(threat_profile_review_v2.build_review_card(slack_team_id), "threat_review"), bot_token, top_channel_id, top_message_ts)
