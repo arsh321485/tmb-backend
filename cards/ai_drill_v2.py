@@ -100,9 +100,19 @@ def build_phase_gap_picker_card(scenario: GeneratedScenario, training_mode: bool
     -> ... ), not a separate value per phase."""
     breadcrumb = f"{scenario.threat_label}  ›  {scenario.incident_name}  ›  {scenario.cause_name}"
     value_suffix = f"{scenario.id}|{int(training_mode)}"
+
+    # Rendered as a real image (sir's design) -- logo+badge, breadcrumb,
+    # title, subtitle. No per-item click target in any of that (only
+    # the real buttons below actually choose something), so it's all
+    # safe to bake in.
+    from django.conf import settings
+
+    from .phase_gap_card_image import get_phase_gap_card_image_url
+
+    image_url = get_phase_gap_card_image_url(settings.BACKEND_URL, breadcrumb)
     return {
         "blocks": [
-            {"type": "section", "text": {"type": "mrkdwn", "text": f"*{breadcrumb}*\n\n*Pause between phases*\nHow long should people get between one phase ending and the next one's first card arriving?"}},
+            {"type": "image", "image_url": image_url, "alt_text": "Pause between phases?"},
             {
                 "type": "actions",
                 "elements": [
