@@ -151,7 +151,7 @@ def build_scenario_review_card(scenario_doc, breadcrumb: str, active_phase: str 
             if inj.get("phase") == active_phase
         ]
         image_url = get_scenario_review_image_url(settings.BACKEND_URL, _breadcrumb_parts(breadcrumb), approved, phase_injects)
-        blocks.append({"type": "image", "image_url": image_url, "alt_text": "Phases, injects & decisions"})
+        blocks.append({"type": "image", "image_url": image_url, "alt_text": "Decision cards"})
         blocks.append({"type": "divider"})
 
     if active_phase == _CONSEQUENCES_TAB:

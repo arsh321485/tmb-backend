@@ -1,7 +1,7 @@
 """
 Renders the Scenario Review screen's read-only content as one real
-PNG -- the breadcrumb, the Approved pill, the "Phases, injects &
-decisions" title, and every inject in the active phase (title, who
+PNG -- the breadcrumb, the Approved pill, the "Decision cards"
+title, and every inject in the active phase (title, who
 it's sent to, the message, the decision question, and its three
 options with their Best/Partial/Poor rating badges). Same
 template-code approach as the other cards.
@@ -32,7 +32,7 @@ from .card_image_common import (
 
 # Bump whenever render_scenario_review_image's drawing changes -- see
 # get_scenario_review_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v2"
+_TEMPLATE_VERSION = "v3"
 
 _APPROVED_BG = (223, 241, 238)
 _APPROVED_FG = TEAL
@@ -69,7 +69,13 @@ def render_scenario_review_image(
 
     measure_img = Image.new("RGB", (10, 10))
     measure_draw = ImageDraw.Draw(measure_img)
-    crumb_font = font(False, 18)
+    # Confirmed live: this used to be a regular-weight font, which read
+    # as noticeably lighter than the Threat segment whenever Slack
+    # happened to render that particular value's glyphs heavier (long
+    # caps-heavy words look bolder at the same weight) -- every
+    # breadcrumb value is bold now so Threat/Incident/Cause always look
+    # like the same kind of text, not some lighter than others.
+    crumb_font = font(True, 18)
     crumb_label_font = font(True, 12)
 
     title_font = font(True, 44)
@@ -142,11 +148,14 @@ def render_scenario_review_image(
 
     y += crumb_h + gap
 
-    prefix = "Phases, injects & "
+    # Sir's call: every card below is a real decision card (a question +
+    # options to rate), not some separate "phase/inject" thing -- the
+    # old compound title read as if they were different kinds of items.
+    prefix = "Decision "
     tx = pad
     draw.text((tx, y), prefix, font=title_font, fill=INK)
     tx += draw.textlength(prefix, font=title_font)
-    draw.text((tx, y), "decisions", font=title_font, fill=BRAND_RED)
+    draw.text((tx, y), "cards", font=title_font, fill=BRAND_RED)
     y += 56 + gap
 
     for inj, inj_h in zip(injects, inject_heights):
