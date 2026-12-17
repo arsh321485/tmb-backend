@@ -109,7 +109,13 @@ def build_review_card(team_id: str, active_module: str = "", active_page: int = 
     if active_module not in modules_present:
         active_module = modules_present[0] if modules_present else ""
 
-    shown_threats = [t for t in profile.threats if t.get("module") == active_module]
+    # Restricted to entitled modules even for an older profile generated
+    # before plans/threat_profile_generator.py started honoring
+    # entitlement -- confirmed live, an org that bought Cybersecurity
+    # only was still shown "4 of 6" because the other 2 belonged to
+    # Privacy/OT threats it was never entitled to in the first place.
+    entitled_threats = [t for t in profile.threats if t.get("module") in modules_present]
+    shown_threats = [t for t in entitled_threats if t.get("module") == active_module]
 
     # Paginated at THREATS_PER_PAGE per screen -- sir's call: a module
     # with many threats used to all render into one ever-taller image,
@@ -145,7 +151,7 @@ def build_review_card(team_id: str, active_module: str = "", active_page: int = 
     image_url = get_threat_profile_card_image_url(
         settings.BACKEND_URL, status_key, counts, image_threats,
         active_module=active_module, active_module_icon=active_module_icon,
-        active_count=len(shown_threats), total_count=len(profile.threats),
+        active_count=len(shown_threats), total_count=len(entitled_threats),
     )
     blocks = [{"type": "image", "image_url": image_url, "alt_text": "Your threat profile"}]
 

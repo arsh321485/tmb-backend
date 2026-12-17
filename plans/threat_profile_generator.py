@@ -40,17 +40,13 @@ Company size: {company_size}
 Countries of operation: {countries}
 Regulations that apply: {regulations}
 
-List 6 to 10 realistic cybersecurity, privacy, and OT/ICS (operational \
-technology / industrial control systems) threats this specific organization should test its \
+List 6 to 10 realistic {modules_list} threats this specific organization should test its \
 incident response plan against, given its industry, sub-industry, size and the countries it \
 operates in. Prefer threats that are specific to this profile over generic ones -- e.g. a capital \
 markets firm in Saudi Arabia should see things like market-system compromise or SAMA/CMA \
-regulatory-notification failure, not just "external attacker". Each threat belongs to the \
-"Cybersecurity", "Privacy", or "OT and ICS" module -- OT and ICS covers threats to physical plant, \
-industrial control systems, SCADA, or safety systems (e.g. a compromised PLC, an unsafe shutdown, a \
-safety-interlock failure) -- only include OT and ICS threats if this organization plausibly runs or \
-depends on OT/ICS/plant equipment (e.g. manufacturing, energy, utilities, logistics, healthcare \
-facilities); skip it entirely for a purely office-based/digital organization.
+regulatory-notification failure, not just "external attacker". Each threat belongs to one of these \
+modules ONLY: {modules_json} -- never any other module, even if a threat would otherwise fit one. \
+{ot_instruction}
 
 For each threat, also rate it like a real risk matrix: how LIKELY it is to actually happen to this \
 organization, and how SEVERE the BUSINESS IMPACT would be if it did -- these are two separate \
@@ -87,13 +83,37 @@ def generate_threat_profile(team_id: str) -> list[dict] | None:
     Returns a list of threat dicts (same shape as threats_v2_data.py's
     THREATS), or None if there's no org profile yet or every AI call
     failed.
+
+    Only generates threats for the module(s) this workspace is actually
+    entitled to (cards.admins_v2_data.entitled_module_names) -- confirmed
+    live: an org that bought Cybersecurity only was still getting
+    Privacy/OT threats generated and counted into the profile's total,
+    even though those modules' tabs never showed on screen (sir's
+    catch). None (unpaid/legacy, unrestricted) keeps the old "all 3
+    modules" behaviour.
     """
+    from cards.admins_v2_data import entitled_module_names
     from cards.models_v2 import OrgProfile
 
     profile = OrgProfile.objects(team_id=team_id).first() if team_id else None
     if profile is None or not (profile.industry or "").strip():
         logger.warning("No org profile (or no industry set) for team %s -- skipping threat profile generation", team_id)
         return None
+
+    entitled = entitled_module_names(team_id)
+    modules = entitled or ["Cybersecurity", "Privacy", "OT and ICS"]
+    modules_text = ", ".join(f'"{m}"' for m in modules)
+    if "OT and ICS" in modules:
+        ot_instruction = (
+            "OT and ICS covers threats to physical plant, industrial control systems, SCADA, or safety "
+            "systems (e.g. a compromised PLC, an unsafe shutdown, a safety-interlock failure) -- only "
+            "include OT and ICS threats if this organization plausibly runs or depends on OT/ICS/plant "
+            "equipment (e.g. manufacturing, energy, utilities, logistics, healthcare facilities); skip it "
+            "entirely for a purely office-based/digital organization."
+        )
+    else:
+        ot_instruction = ""
+    module_list_text = " or ".join(modules) if len(modules) > 1 else modules[0]
 
     prompt = _PROMPT_TEMPLATE.format(
         org_name=profile.org_name or "Unknown Organization",
@@ -102,22 +122,27 @@ def generate_threat_profile(team_id: str) -> list[dict] | None:
         company_size=profile.company_size or "not specified",
         countries=", ".join(profile.regions) or "not specified",
         regulations=", ".join(profile.regulations) or "not specified",
+        modules_list=module_list_text,
+        modules_json=modules_text,
+        ot_instruction=ot_instruction,
     )
 
     raw = generate(prompt, system=_SYSTEM_PROMPT, max_tokens=4096, temperature=0.4)
-    threats = _parse_json_response(raw) if raw is not None else None
+    threats = _parse_json_response(raw, allowed_modules=modules) if raw is not None else None
 
     if threats is None:
         logger.warning("NVIDIA threat-profile generation failed or returned unparseable data -- falling back to Gemini")
         from .gemini_client import generate as gemini_generate
 
         raw = gemini_generate(f"{_SYSTEM_PROMPT}\n\n{prompt}")
-        threats = _parse_json_response(raw) if raw is not None else None
+        threats = _parse_json_response(raw, allowed_modules=modules) if raw is not None else None
 
     return threats
 
 
-def _parse_json_response(raw_text: str) -> list[dict] | None:
+def _parse_json_response(raw_text: str, allowed_modules: list[str] | None = None) -> list[dict] | None:
+    allowed_modules = allowed_modules or ["Cybersecurity", "Privacy", "OT and ICS"]
+
     cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text.strip())
     try:
         data = json.loads(cleaned)
@@ -136,9 +161,16 @@ def _parse_json_response(raw_text: str) -> list[dict] | None:
     for t in threats:
         if not isinstance(t, dict):
             continue
+        # The AI occasionally ignores the "only these modules" prompt
+        # instruction anyway -- confirmed live, an org entitled to just
+        # Cybersecurity still got Privacy/OT threats generated. Drop
+        # those here instead of trusting the prompt alone, so the
+        # entitlement restriction actually holds regardless.
+        if t.get("module") not in allowed_modules:
+            continue
         key = (t.get("key") or "").strip().lower().replace(" ", "_")
         label = (t.get("label") or "").strip()
-        module = t.get("module") if t.get("module") in ("Cybersecurity", "Privacy", "OT and ICS") else "Cybersecurity"
+        module = t.get("module")
         why = (t.get("why") or "").strip()
         default_crit = t.get("default_crit") if t.get("default_crit") in ("Critical", "High", "Med") else "Med"
         likelihood = (t.get("likelihood") or "").strip() or "Medium"
