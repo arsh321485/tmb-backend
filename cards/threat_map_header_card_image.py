@@ -23,7 +23,7 @@ from .card_image_common import (
 
 # Bump whenever render_threat_map_header_image's drawing changes -- see
 # get_threat_map_header_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v5"
+_TEMPLATE_VERSION = "v6"
 
 _MAROON = (111, 22, 22)
 _ORANGE = (184, 120, 40)
@@ -92,7 +92,6 @@ def render_threat_map_header_image(
     gap = 24
     bar_h = 16
     legend_h = 30
-    tile_h = 100
     footer_h = 10
 
     subtitle = (
@@ -113,6 +112,20 @@ def render_threat_map_header_image(
         ("grid", "BY MODULE", module_summary),
     ]
     tiles = [t for t in tiles if t[2]]
+
+    # Confirmed live: a long value (e.g. "Global (All Countries)") wraps
+    # onto a 2nd line, but tile_h was a fixed 100 regardless -- that 2nd
+    # line just ran out the bottom of its box instead of the box growing
+    # to fit it. Size every tile to whichever value needs the most lines.
+    label_font = font(False, 13)
+    value_font = font(True, 22)
+    col_gap_measure = 20
+    col_w_measure = (width - pad * 2 - col_gap_measure * max(0, len(tiles) - 1)) // max(1, len(tiles))
+    max_value_lines = max(
+        (len(wrap(measure_draw, value, value_font, col_w_measure - 36)) for _, _, value in tiles),
+        default=1,
+    )
+    tile_h = 54 + max_value_lines * 26 + 20
 
     height = (
         pad + header_h + title_h + len(subtitle_lines) * 30 + gap
@@ -177,8 +190,6 @@ def render_threat_map_header_image(
         cols = len(tiles)
         gap_box = 20
         col_w = (width - pad * 2 - gap_box * (cols - 1)) // cols
-        label_font = font(False, 13)
-        value_font = font(True, 22)
         for i, (icon_key, label, value) in enumerate(tiles):
             bx = pad + i * (col_w + gap_box)
             draw.rounded_rectangle([bx, y, bx + col_w, y + tile_h], radius=14, fill=CARD_BG, outline=CARD_BORDER, width=2)
