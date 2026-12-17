@@ -124,6 +124,9 @@ def _handle_app_home_opened(event, team_id, bot_token):
     nav (cards/nav_v2.py) is a setup flow, not a place for this to live
     permanently.
     """
+    from django.conf import settings
+
+    from cards.home_dashboard_card_image import get_home_dashboard_card_image_url
     from cards.models_v2 import RUN_STATUS_COMPLETED, RUN_STATUS_RUNNING, RUN_STATUS_SCHEDULED, AIExerciseRun
 
     slack_user_id = event.get("user", "")
@@ -132,63 +135,54 @@ def _handle_app_home_opened(event, team_id, bot_token):
     total_count = len(runs)
     completed_count = sum(1 for r in runs if r.status == RUN_STATUS_COMPLETED)
     current = next((r for r in runs if r.status in (RUN_STATUS_RUNNING, RUN_STATUS_SCHEDULED)), None)
+    past_runs = [r for r in runs if r.id != (current.id if current else None)][:10]
 
-    blocks = [
-        {"type": "header", "text": {"type": "plain_text", "text": "Your drills", "emoji": True}},
-        {
-            "type": "section",
-            "text": {
-                "type": "mrkdwn",
-                "text": f"*{total_count}* drill{'s' if total_count != 1 else ''} run so far · *{completed_count}* completed",
-            },
-        },
-        {"type": "divider"},
-    ]
-
+    current_tuple = None
     if current:
         status_label = "LIVE NOW" if current.status == RUN_STATUS_RUNNING else "SCHEDULED"
         scenario = current.scenario
+        current_tuple = (status_label, f"{scenario.threat_label} › {scenario.incident_name}")
+
+    history_rows = []
+    for run in past_runs:
+        scenario = run.scenario
+        when = run.ended_at or run.scheduled_at
+        when_text = when.strftime("%d %b %Y") if when else "—"
+        history_rows.append((f"{scenario.threat_label} › {scenario.incident_name}", when_text, run.status))
+
+    image_url = get_home_dashboard_card_image_url(settings.BACKEND_URL, total_count, completed_count, current_tuple, history_rows)
+    blocks = [{"type": "image", "image_url": image_url, "alt_text": "Your drills"}]
+
+    if current:
         blocks.append(
             {
-                "type": "section",
-                "text": {
-                    "type": "mrkdwn",
-                    "text": f":rotating_light: *{status_label}* -- {scenario.threat_label} › {scenario.incident_name}",
-                },
-                "accessory": {
-                    "type": "button",
-                    "text": {"type": "plain_text", "text": "View", "emoji": True},
-                    "action_id": "v2_home_drill_detail",
-                    "value": str(current.id),
-                },
+                "type": "actions",
+                "elements": [
+                    {
+                        "type": "button",
+                        "text": {"type": "plain_text", "text": "View current drill", "emoji": True},
+                        "action_id": "v2_home_drill_detail",
+                        "value": str(current.id),
+                        "style": "primary",
+                    }
+                ],
             }
         )
-        blocks.append({"type": "divider"})
 
-    past_runs = [r for r in runs if r.id != (current.id if current else None)][:10]
-    if past_runs:
-        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "*History*"}})
-        for run in past_runs:
-            scenario = run.scenario
-            when = run.ended_at or run.scheduled_at
-            when_text = when.strftime("%d %b %Y") if when else "—"
-            blocks.append(
-                {
-                    "type": "section",
-                    "text": {
-                        "type": "mrkdwn",
-                        "text": f"{scenario.threat_label} › {scenario.incident_name}\n_{when_text} · {run.status}_",
-                    },
-                    "accessory": {
+    for run, (breadcrumb, _, _) in zip(past_runs, history_rows):
+        blocks.append(
+            {
+                "type": "actions",
+                "elements": [
+                    {
                         "type": "button",
-                        "text": {"type": "plain_text", "text": "View report", "emoji": True},
+                        "text": {"type": "plain_text", "text": f"View report — {breadcrumb}"[:75], "emoji": True},
                         "action_id": "v2_home_drill_detail",
                         "value": str(run.id),
-                    },
-                }
-            )
-    elif not current:
-        blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": "_No drills run yet._"}]})
+                    }
+                ],
+            }
+        )
 
     card = {"type": "home", "blocks": blocks}
 
