@@ -92,12 +92,16 @@ def build_trigger_picker_card(scenario: GeneratedScenario) -> dict:
     }
 
 
-def build_phase_gap_picker_card(scenario: GeneratedScenario, training_mode: bool) -> dict:
+def build_phase_gap_picker_card(scenario: GeneratedScenario, training_mode: bool, picked: int | None = None) -> dict:
     """Asked right after the Training-mode choice, before When-to-run --
     sir's call: back-to-back decision cards with zero breathing room
     just get clicked through without being read. One fixed gap applies
     at every phase boundary in this run (Identification -> Containment
-    -> ... ), not a separate value per phase."""
+    -> ... ), not a separate value per phase.
+
+    Picking an option doesn't navigate away -- it re-renders this same
+    screen with that option marked "Picked" and a Continue button added
+    (sir's call), instead of jumping straight to the next screen."""
     breadcrumb = f"{scenario.threat_label}  ›  {scenario.incident_name}  ›  {scenario.cause_name}"
     value_suffix = f"{scenario.id}|{int(training_mode)}"
 
@@ -110,24 +114,38 @@ def build_phase_gap_picker_card(scenario: GeneratedScenario, training_mode: bool
     from .phase_gap_card_image import get_phase_gap_card_image_url
 
     image_url = get_phase_gap_card_image_url(settings.BACKEND_URL, breadcrumb)
-    return {
-        "blocks": [
-            {"type": "image", "image_url": image_url, "alt_text": "Pause between phases?"},
+    blocks = [
+        {"type": "image", "image_url": image_url, "alt_text": "Pause between phases?"},
+        {
+            "type": "actions",
+            "elements": [
+                {
+                    "type": "button",
+                    "text": {"type": "plain_text", "text": ("✓ Picked" if minutes == picked else label), "emoji": True},
+                    "action_id": f"v2_ai_phase_gap__{minutes}",
+                    "value": value_suffix,
+                    **({"style": "primary"} if minutes == (picked if picked is not None else 0) else {}),
+                }
+                for minutes, label in PHASE_GAP_OPTIONS
+            ],
+        },
+    ]
+    if picked is not None:
+        blocks.append(
             {
                 "type": "actions",
                 "elements": [
                     {
                         "type": "button",
-                        "text": {"type": "plain_text", "text": label, "emoji": True},
-                        "action_id": f"v2_ai_phase_gap__{minutes}",
-                        "value": value_suffix,
-                        **({"style": "primary"} if minutes == 0 else {}),
+                        "text": {"type": "plain_text", "text": "Continue", "emoji": True},
+                        "action_id": "v2_ai_phase_gap_continue",
+                        "value": f"{value_suffix}|{picked}",
+                        "style": "primary",
                     }
-                    for minutes, label in PHASE_GAP_OPTIONS
                 ],
-            },
-        ]
-    }
+            }
+        )
+    return {"blocks": blocks}
 
 
 def build_timing_picker_card(scenario: GeneratedScenario, training_mode: bool, phase_gap_minutes: int = 0, picked: str = "") -> dict:

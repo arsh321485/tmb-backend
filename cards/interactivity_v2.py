@@ -1591,6 +1591,23 @@ def handle_block_action_v2(payload: dict) -> None:
         if response_url:
             _replace_message(
                 response_url,
+                with_nav_bar_v2(ai_drill_v2.build_phase_gap_picker_card(scenario, training_flag == "1", picked=phase_gap_minutes), "trigger"),
+            )
+        return
+
+    if action_id == "v2_ai_phase_gap_continue":
+        from . import ai_drill_v2
+        from .models_v2 import GeneratedScenario
+
+        scenario_id, _, rest = action.get("value", "").partition("|")
+        training_flag, _, phase_gap_flag = rest.partition("|")
+        scenario = GeneratedScenario.objects(id=scenario_id).first()
+        if not scenario or not bot_token:
+            return
+        phase_gap_minutes = int(phase_gap_flag) if phase_gap_flag.isdigit() else 0
+        if response_url:
+            _replace_message(
+                response_url,
                 with_nav_bar_v2(ai_drill_v2.build_timing_picker_card(scenario, training_flag == "1", phase_gap_minutes), "trigger"),
             )
         return
