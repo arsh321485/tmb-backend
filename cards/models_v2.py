@@ -275,6 +275,17 @@ class GeneratedScenario(me.Document):
     approved_by_slack_user_id = me.StringField(required=False)
     approved_at = me.DateTimeField(required=False)
 
+    # Claim marker for the one-doc-per-incident race in cards/
+    # incident_test_v2.py::get_or_generate_incident_scenario -- set the
+    # instant a generation attempt claims this (team, module, threat,
+    # incident) slot, cleared once injects are filled in. Confirmed
+    # live: clicking "Build scenario" several times before the first
+    # click's ~1-2 minute AI call finished created several separate
+    # scenario docs for the same incident, and the admin ended up
+    # looking at a different, never-approved duplicate after finishing
+    # the one they'd actually approved and run.
+    generating_since = me.DateTimeField(required=False)
+
     created_at = me.DateTimeField(default=datetime.datetime.utcnow)
 
     meta = {"collection": "generated_scenarios", "ordering": ["-created_at"], "strict": False}

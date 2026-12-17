@@ -511,10 +511,22 @@ def build_org_threats_card(state: dict, profile: dict | None = None, team_id: st
                     if team_id:
                         from .models_v2 import GeneratedScenario
 
-                        existing_scenario = GeneratedScenario.objects(
+                        scenario_qs = GeneratedScenario.objects(
                             team_id=team_id, module=active_module, threat_id=raw_key,
                             incident_id=selected_incident["id"], cause_id="",
-                        ).order_by("-created_at").first()
+                        )
+                        # Prefer an approved/run scenario over "latest
+                        # created" -- a safety net for leftover duplicate
+                        # docs from before cards/incident_test_v2.py's
+                        # get_or_generate_incident_scenario started
+                        # claiming one doc per incident atomically; without
+                        # this, an admin who approved and fully ran an
+                        # EARLIER duplicate could come back here and see a
+                        # newer, never-approved one instead.
+                        existing_scenario = (
+                            scenario_qs.filter(status="approved").order_by("-created_at").first()
+                            or scenario_qs.order_by("-created_at").first()
+                        )
 
                     scenario_action_elements = []
                     if existing_scenario:
