@@ -361,11 +361,44 @@ def _fire_next_inject(run: AIExerciseRun, bot_token: str) -> None:
         # right there on the Live card they already have open), which
         # opens it as the real popup every time, same as a manual click
         # mid-drill already does.
+        _notify_participants_drill_complete(run, bot_token)
         return
 
     run.current_seq = next_inject.get("seq")
     run.save()
     _send_inject_dm(run, next_inject, bot_token)
+
+
+def _notify_participants_drill_complete(run: AIExerciseRun, bot_token: str) -> None:
+    """
+    Confirmed live: once the last main inject's answer came in, the drill
+    just quietly finished -- every participant who'd been answering
+    decision cards had no way to know it was over and sat there still
+    waiting for a next card that was never coming. The admin always had
+    the report one click away on their Live card, but nobody else did.
+    Sends one plain "you're done" DM to every real participant (every
+    distinct person this run actually sent a card to) once the drill
+    completes.
+    """
+    if not bot_token:
+        return
+
+    recipients = AIDecisionResponse.objects(run=run).distinct("assigned_slack_user_id")
+    blocks = [
+        {
+            "type": "section",
+            "text": {"type": "mrkdwn", "text": ":white_check_mark: *The drill is complete* -- thanks for working through it. No further decisions are needed from you."},
+        },
+    ]
+    for recipient in recipients:
+        if not recipient:
+            continue
+        try:
+            opened = _call("conversations.open", bot_token, users=recipient)
+            dm_channel_id = opened["channel"]["id"]
+            _call("chat.postMessage", bot_token, channel=dm_channel_id, text="The drill is complete", blocks=blocks)
+        except SlackApiError:
+            logger.exception("AI run %s: failed to send drill-complete DM to %s", run.id, recipient)
 
 
 def build_drill_overview_card(run: AIExerciseRun) -> dict:
