@@ -111,7 +111,7 @@ def get_or_generate_incident_scenario(
     # incident. Confirmed live: that produced duplicates, and returning
     # to the screen later showed whichever duplicate was created LAST,
     # even when an earlier one had already been approved and fully run.
-    doc = GeneratedScenario.objects(**query).modify(upsert=True, new=True)
+    doc = GeneratedScenario.objects(**query).modify(upsert=True, new=True, set_on_insert__cause_id="")
 
     if doc.injects:
         return doc
