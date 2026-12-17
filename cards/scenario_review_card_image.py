@@ -32,7 +32,7 @@ from .card_image_common import (
 
 # Bump whenever render_scenario_review_image's drawing changes -- see
 # get_scenario_review_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v3"
+_TEMPLATE_VERSION = "v4"
 
 _APPROVED_BG = (223, 241, 238)
 _APPROVED_FG = TEAL
@@ -80,8 +80,41 @@ def render_scenario_review_image(
 
     title_font = font(True, 44)
 
-    # Breadcrumb height (single line; it's short enough in practice).
-    crumb_h = 26
+    # Confirmed live: a long Threat/Incident/Cause combo (e.g.
+    # "Cross-Jurisdictional Data Regulation Violation" + "Scope
+    # Misclassification" + a long Cause) ran past the canvas's fixed
+    # width -- the old single-line draw never wrapped, so "Cause:"'s own
+    # value got silently clipped off the right edge entirely. Wrapped
+    # onto as many lines as it actually needs instead.
+    _sep_text = "  ›  "
+    _sep_w = measure_draw.textlength(_sep_text, font=crumb_font)
+    crumb_max_w = width - pad * 2
+    crumb_lines: list[list[tuple[str, str]]] = []
+    _line: list[tuple[str, str]] = []
+    _line_w = 0.0
+    for label, value in breadcrumb_parts:
+        label_text = f"{label}: " if label else ""
+        label_w = measure_draw.textlength(label_text, font=crumb_label_font) if label_text else 0
+        value_w = measure_draw.textlength(value, font=crumb_font)
+        seg_w = label_w + value_w
+        needs_sep = bool(_line)
+        add_w = (_sep_w if needs_sep else 0) + seg_w
+        if _line and _line_w + add_w > crumb_max_w:
+            crumb_lines.append(_line)
+            _line, _line_w, needs_sep = [], 0.0, False
+        if needs_sep:
+            _line.append(("sep", _sep_text))
+            _line_w += _sep_w
+        if label_text:
+            _line.append(("label", label_text))
+            _line_w += label_w
+        _line.append(("value", value))
+        _line_w += value_w
+    if _line:
+        crumb_lines.append(_line)
+
+    crumb_line_h = 28
+    crumb_h = len(crumb_lines) * crumb_line_h
 
     approved_pill_h = 32 if approved else 0
 
@@ -122,31 +155,35 @@ def render_scenario_review_image(
     draw = ImageDraw.Draw(img)
 
     y = pad
-    # Breadcrumb: "Label: Value  >  Label: Value  >  ..."
-    x = pad
-    for i, (label, value) in enumerate(breadcrumb_parts):
-        if i > 0:
-            draw.text((x, y), "  ›  ", font=crumb_font, fill=MUTED)
-            x += draw.textlength("  ›  ", font=crumb_font)
-        if label:
-            label_text = f"{label}: "
-            draw.text((x, y + 4), label_text, font=crumb_label_font, fill=MUTED)
-            x += draw.textlength(label_text, font=crumb_label_font)
-        draw.text((x, y), value, font=crumb_font, fill=INK)
-        x += draw.textlength(value, font=crumb_font)
+    # Breadcrumb: "Label: Value  >  Label: Value  >  ..." wrapped onto
+    # as many lines as crumb_lines actually needed above.
+    for line in crumb_lines:
+        x = pad
+        for kind, text in line:
+            if kind == "sep":
+                draw.text((x, y), text, font=crumb_font, fill=MUTED)
+                x += draw.textlength(text, font=crumb_font)
+            elif kind == "label":
+                draw.text((x, y + 4), text, font=crumb_label_font, fill=MUTED)
+                x += draw.textlength(text, font=crumb_label_font)
+            else:
+                draw.text((x, y), text, font=crumb_font, fill=INK)
+                x += draw.textlength(text, font=crumb_font)
+        y += crumb_line_h
 
     if approved:
+        pill_y = pad  # pinned to the first breadcrumb line, not wherever wrapping left y
         pill_text = "Approved"
         pill_font = font(True, 15)
         pill_tw = draw.textlength(pill_text, font=pill_font)
         pill_w = pill_tw + 48
         pill_x0 = width - pad - pill_w
-        draw.rounded_rectangle([pill_x0, y - 4, pill_x0 + pill_w, y - 4 + 28], radius=14, fill=_APPROVED_BG)
-        cx, cy = pill_x0 + 18, y + 10
+        draw.rounded_rectangle([pill_x0, pill_y - 4, pill_x0 + pill_w, pill_y - 4 + 28], radius=14, fill=_APPROVED_BG)
+        cx, cy = pill_x0 + 18, pill_y + 10
         draw.line([(cx - 5, cy), (cx - 1, cy + 4), (cx + 6, cy - 6)], fill=_APPROVED_FG, width=2)
-        draw.text((pill_x0 + 28, y), pill_text, font=pill_font, fill=_APPROVED_FG)
+        draw.text((pill_x0 + 28, pill_y), pill_text, font=pill_font, fill=_APPROVED_FG)
 
-    y += crumb_h + gap
+    y += gap
 
     # Sir's call: every card below is a real decision card (a question +
     # options to rate), not some separate "phase/inject" thing -- the
