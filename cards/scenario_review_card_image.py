@@ -32,7 +32,7 @@ from .card_image_common import (
 
 # Bump whenever render_scenario_review_image's drawing changes -- see
 # get_scenario_review_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v9"
+_TEMPLATE_VERSION = "v10"
 
 _APPROVED_BG = (223, 241, 238)
 _APPROVED_FG = TEAL
@@ -123,7 +123,7 @@ def render_scenario_review_image(
     row_pad_x, row_pad_y = 24, 20
     title_font_card = font(True, 22)
     msg_font = font(False, 19)
-    prompt_font = font(True, 19)
+    prompt_font = font(False, 19)
     opt_font = font(False, 18)
     badge_font = font(True, 13)
 
