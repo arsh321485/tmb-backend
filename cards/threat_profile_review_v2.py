@@ -73,6 +73,21 @@ def build_review_card(team_id: str, active_module: str = "", active_page: int = 
     profile = ensure_profile(team_id)
 
     if profile is None:
+        from .models_v2 import OrgProfile
+
+        org_profile = OrgProfile.objects(team_id=team_id).first()
+        if org_profile is None or not (org_profile.industry or "").strip():
+            error_text = (
+                "Couldn't generate a threat profile yet -- make sure Organization Details "
+                "(industry, at least) is filled in, then try again."
+            )
+        else:
+            error_text = (
+                "Couldn't generate a threat profile right now -- our AI provider didn't respond in "
+                "time. This isn't a problem with your Organization Details; please try again in a "
+                "moment."
+            )
+
         return {
             "blocks": [
                 {"type": "header", "text": {"type": "plain_text", "text": ":dart: Your threat profile", "emoji": True}},
@@ -80,10 +95,7 @@ def build_review_card(team_id: str, active_module: str = "", active_page: int = 
                     "type": "section",
                     "text": {
                         "type": "mrkdwn",
-                        "text": (
-                            "Couldn't generate a threat profile yet -- make sure Organization Details "
-                            "(industry, at least) is filled in, then try again."
-                        ),
+                        "text": error_text,
                     },
                 },
                 {
