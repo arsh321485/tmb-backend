@@ -93,6 +93,19 @@ def generate_threat_map(label: str, module: str, why: str, team_id: str = "") ->
         raw = gemini_generate(f"{_SYSTEM_PROMPT}\n\n{prompt}")
         incidents = _parse_json_response(raw) if raw is not None else None
 
+    if incidents is None:
+        # Same real third-option fix already applied to Agent 2
+        # (scenario_generator.py) and Agent 1 (threat_profile_generator.py):
+        # NVIDIA and Gemini can both fail at once, so a different
+        # provider with its own separate quota/infra is a genuine
+        # second backup, not just another retry against an
+        # already-struggling pair.
+        logger.warning("Gemini threat-map fallback also failed or returned unparseable data for %r -- falling back to OpenAI", label)
+        from .openai_client import generate as openai_generate
+
+        raw = openai_generate(prompt, system=_SYSTEM_PROMPT)
+        incidents = _parse_json_response(raw) if raw is not None else None
+
     return incidents
 
 

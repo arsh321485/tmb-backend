@@ -137,6 +137,19 @@ def generate_threat_profile(team_id: str) -> list[dict] | None:
         raw = gemini_generate(f"{_SYSTEM_PROMPT}\n\n{prompt}")
         threats = _parse_json_response(raw, allowed_modules=modules) if raw is not None else None
 
+    if threats is None:
+        # Same real third-option fix already applied to Agent 2
+        # (scenario_generator.py): NVIDIA and Gemini can both fail at
+        # once (a timeout plus a rate limit, confirmed live), so a
+        # different provider with its own separate quota/infra is a
+        # genuine second backup, not just another retry against an
+        # already-struggling pair.
+        logger.warning("Gemini threat-profile fallback also failed or returned unparseable data -- falling back to OpenAI")
+        from .openai_client import generate as openai_generate
+
+        raw = openai_generate(prompt, system=_SYSTEM_PROMPT)
+        threats = _parse_json_response(raw, allowed_modules=modules) if raw is not None else None
+
     return threats
 
 
