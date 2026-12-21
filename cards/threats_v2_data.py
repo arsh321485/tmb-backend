@@ -434,6 +434,7 @@ def build_org_threats_card(state: dict, profile: dict | None = None, team_id: st
             # the selected incident (the deepest level, so no tab needed).
             raw_key = active_item["key"]
             incidents = []
+            incident_generation_failed = False
             if using_dynamic_profile and not active_item["custom"]:
                 # AI-generated (or admin-added on the Threat Approval tab)
                 # threats aren't in the old fixed THREAT_MAP taxonomy --
@@ -442,6 +443,9 @@ def build_org_threats_card(state: dict, profile: dict | None = None, team_id: st
                 from .threat_profile_review_v2 import ensure_threat_map
 
                 incidents = ensure_threat_map(team_id, raw_key)
+                if incidents is None:
+                    incident_generation_failed = True
+                    incidents = []
             elif not active_item["custom"]:
                 from .threat_map_v2_data import _find_threat
 
@@ -562,7 +566,12 @@ def build_org_threats_card(state: dict, profile: dict | None = None, team_id: st
                     )
                     blocks.append({"type": "actions", "elements": scenario_action_elements})
             elif not active_item["custom"]:
-                blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": "_No incidents mapped for this threat yet._"}]})
+                message = (
+                    "_Couldn't generate incidents for this threat -- the AI provider didn't respond. Try again._"
+                    if incident_generation_failed
+                    else "_No incidents mapped for this threat yet._"
+                )
+                blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": message}]})
 
     blocks.append({"type": "divider"})
 

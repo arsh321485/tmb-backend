@@ -766,7 +766,7 @@ def handle_block_action_v2(payload: dict) -> None:
         taxonomy_threat = _find_threat(module, threat_key) if module and threat_key else None
         incidents = (taxonomy_threat or {}).get("incidents", [])
         if not incidents and slack_team_id and threat_key:
-            incidents = ensure_threat_map(slack_team_id, threat_key)
+            incidents = ensure_threat_map(slack_team_id, threat_key) or []
         incident = next((i for i in incidents if i["id"] == incident_id), None)
         causes = incident["causes"] if incident else []
 

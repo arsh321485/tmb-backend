@@ -504,15 +504,21 @@ def threat_map_is_cached(team_id: str, key: str) -> bool:
     return isinstance(cached, list) and bool(cached)
 
 
-def ensure_threat_map(team_id: str, key: str) -> list[dict]:
+def ensure_threat_map(team_id: str, key: str) -> list[dict] | None:
     """
     Returns this threat's incident/cause tree, generating and caching
     it (into OrgThreatProfile.threats, on the matching threat's
     "incidents" field) the first time it's drilled into -- so clicking
-    the same threat twice doesn't call the AI twice. Returns [] if
-    there's no such threat or generation failed (never raises); the
-    Threat Profile screen already handles an empty incidents list as
-    "nothing mapped yet".
+    the same threat twice doesn't call the AI twice.
+
+    Returns [] if there's genuinely no such threat to map (no profile,
+    or no matching threat key) -- the Threat Profile screen shows "no
+    incidents mapped yet" for that. Returns None specifically when a
+    real threat exists but the AI call itself failed, so the caller can
+    show "AI provider didn't respond, try again" instead of wrongly
+    implying nothing was ever generated for it (confirmed live: both
+    cases used to collapse into the same [] and the same misleading
+    message).
     """
     profile = OrgThreatProfile.objects(team_id=team_id).first()
     if profile is None:
@@ -530,7 +536,7 @@ def ensure_threat_map(team_id: str, key: str) -> list[dict]:
 
     incidents = generate_threat_map(threat.get("label", ""), threat.get("module", "Cybersecurity"), threat.get("why", ""), team_id=team_id)
     if not incidents:
-        return []
+        return None
 
     updated_threats = []
     for t in profile.threats:
