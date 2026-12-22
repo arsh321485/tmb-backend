@@ -367,28 +367,9 @@ def build_admins_card(state: dict, people: list, current_user_id: str, entitled_
         else None
     )
 
-    # Who runs each selected module (Assign/Change an admin, including
-    # "Invite by email" for someone not in Slack yet) -- _admin_row was
-    # built for exactly this but was never actually wired into this
-    # card's blocks (confirmed: grepped the whole codebase, nothing
-    # called it). That's the real reason the "Invite by email" button
-    # was unreachable -- not a permissions or display issue, the
-    # section itself just never rendered.
-    by_code = {p["i"]: p for p in people}
-    assigned = state.get("assigned") or {}
-    expanded = state.get("expanded")
-    admin_blocks: list = []
-    active_modules = [mod for mod in toggleable if mod["id"] in selected_modules] or toggleable
-    if active_modules:
-        admin_blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": "*Who runs each module:*"}]})
-        for mod in active_modules:
-            admin_blocks.extend(_admin_row(mod, assigned.get(mod["id"]), expanded, people, by_code, current_user_id))
-        admin_blocks.append({"type": "divider"})
-
     blocks = [
         {"type": "image", "image_url": image_url, "alt_text": "Select your modules"},
         *([module_toggle_block, {"type": "divider"}] if module_toggle_block else []),
-        *admin_blocks,
         *([ot_addon_block, {"type": "divider"}] if ot_addon_block else []),
         {
             "type": "actions",
