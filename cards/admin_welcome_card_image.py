@@ -19,17 +19,35 @@ from .card_image_common import (
 
 # Bump this whenever render_admin_welcome_card_image's drawing changes
 # -- see get_admin_welcome_card_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v13"
+_TEMPLATE_VERSION = "v14"
 
+# Light grey line color for the connector running down the left side of
+# the numbered badges.
+_STEP_LINE = (214, 210, 209)
+
+# Testing-team feedback (sir's relay): the old 2-3 step summary didn't
+# give a first-time admin a real feel for what each tab in the command
+# center actually does. Expanded to match the real nav-bar tabs
+# (cards/nav_v2.py: Welcome -> Modules -> Threat Profile -> Teams ->
+# Threat Mapping -> TestMyPlan/trigger) one line per tab, in the order
+# they'll actually click through them -- stacked vertically instead of
+# side-by-side columns, since 6 steps side-by-side in a 1200px-wide
+# image left no room for real description text.
 _STEPS_WITH_MODULE_PICK = [
-    ("01", "Select modules", "Cybersecurity, Privacy and more"),
-    ("02", "Staff teams", "A primary and backup for every role"),
-    ("03", "Trigger a drill", "Now, scheduled, or as a surprise"),
+    ("01", "Select modules", "Pick which areas we test (Cybersecurity, Privacy, OT/ICS) -- this decides which threats and drills apply to you"),
+    ("02", "Review your threat profile", "We auto-generate the real threats your org likely faces, based on your industry -- you review and approve them"),
+    ("03", "Staff teams", "Assign a primary and backup person for every role, so drills have real people to notify"),
+    ("04", "See your threat mapping", "Each approved threat breaks down into the real incidents your team could face"),
+    ("05", "Trigger a drill", "Run it live -- now, scheduled, or as a surprise -- and everyone gets notified exactly like a real incident"),
+    ("06", "Get your report", "See who responded, how fast, and where the gaps are"),
 ]
 
 _STEPS_NO_MODULE_PICK = [
-    ("01", "Staff teams", "A primary and backup for every role"),
-    ("02", "Trigger a drill", "Now, scheduled, or as a surprise"),
+    ("01", "Review your threat profile", "We auto-generate the real threats your org likely faces, based on your industry -- you review and approve them"),
+    ("02", "Staff teams", "Assign a primary and backup person for every role, so drills have real people to notify"),
+    ("03", "See your threat mapping", "Each approved threat breaks down into the real incidents your team could face"),
+    ("04", "Trigger a drill", "Run it live -- now, scheduled, or as a surprise -- and everyone gets notified exactly like a real incident"),
+    ("05", "Get your report", "See who responded, how fast, and where the gaps are"),
 ]
 
 
@@ -42,7 +60,6 @@ def render_admin_welcome_card_image(user_name: str, show_select_modules: bool = 
     subtitle_h = 64
     pill_h = 48
     gap_before_timeline = 50
-    timeline_h = 190
     footer_h = 10
 
     subtitle = "Build and run realistic incident response drills — right inside your workspace."
@@ -51,6 +68,21 @@ def render_admin_welcome_card_image(user_name: str, show_select_modules: bool = 
     measure_draw = ImageDraw.Draw(measure_img)
     subtitle_font = font(False, 24)
     subtitle_lines = wrap(measure_draw, subtitle, subtitle_font, width - pad * 2)
+
+    # Vertical list this time (badge + text_x column, one step per row)
+    # instead of side-by-side columns -- 6 steps side-by-side left no
+    # real room for description text at 1200px wide.
+    badge_r = 22
+    text_x_offset = badge_r * 2 + 24
+    title_font2 = font(True, 28)
+    desc_font = font(False, 20)
+    row_gap = 22
+    step_heights = []
+    for _, step_title, desc in steps:
+        title_lines = wrap(measure_draw, step_title, title_font2, width - pad * 2 - text_x_offset - pad)
+        desc_lines = wrap(measure_draw, desc, desc_font, width - pad * 2 - text_x_offset - pad)
+        step_heights.append(max(badge_r * 2, len(title_lines) * 34 + 6 + len(desc_lines) * 26))
+    timeline_h = sum(step_heights) + row_gap * (len(steps) - 1)
 
     height = pad + header_h + title_h + len(subtitle_lines) * 32 + 16 + pill_h + gap_before_timeline + timeline_h + pad + footer_h
 
@@ -99,26 +131,33 @@ def render_admin_welcome_card_image(user_name: str, show_select_modules: bool = 
     draw.text((pad + 40, y + 12), pill_text, font=pill_font, fill=TEAL)
     y += pill_h + gap_before_timeline
 
-    col_w = (width - pad * 2) // len(steps)
-    line_y = y + 8
-    draw.line([(pad, line_y), (width - pad, line_y)], fill=INK, width=2)
+    cx = pad + badge_r
+    text_x = pad + text_x_offset
+    num_font = font(True, 22)
 
-    num_font = font(True, 26)
-    title_font2 = font(True, 30)
-    desc_font = font(False, 20)
+    centers_y = []
+    row_y = y
+    for step_h in step_heights:
+        centers_y.append(row_y + badge_r)
+        row_y += step_h + row_gap
+
+    if len(centers_y) > 1:
+        draw.line([(cx, centers_y[0]), (cx, centers_y[-1])], fill=_STEP_LINE, width=3)
 
     for i, (num, step_title, desc) in enumerate(steps):
-        cx = pad + col_w * i
-        draw.ellipse([cx - 7, line_y - 7, cx + 7, line_y + 7], fill=BRAND_RED)
-        ty = line_y + 28
-        draw.text((cx, ty), num, font=num_font, fill=BRAND_RED)
-        ty += 42
-        for line in wrap(draw, step_title, title_font2, col_w - 24):
-            draw.text((cx, ty), line, font=title_font2, fill=INK)
-            ty += 36
+        badge_cy = centers_y[i]
+        draw.ellipse([cx - badge_r, badge_cy - badge_r, cx + badge_r, badge_cy + badge_r], fill=BRAND_RED)
+        num_bbox = draw.textbbox((0, 0), num, font=num_font)
+        num_w, num_h = num_bbox[2] - num_bbox[0], num_bbox[3] - num_bbox[1]
+        draw.text((cx - num_w / 2, badge_cy - num_h / 2 - num_bbox[1]), num, font=num_font, fill="white")
+
+        ty = badge_cy - badge_r
+        for line in wrap(draw, step_title, title_font2, width - pad - text_x):
+            draw.text((text_x, ty), line, font=title_font2, fill=INK)
+            ty += 34
         ty += 6
-        for line in wrap(draw, desc, desc_font, col_w - 24):
-            draw.text((cx, ty), line, font=desc_font, fill=MUTED)
+        for line in wrap(draw, desc, desc_font, width - pad - text_x):
+            draw.text((text_x, ty), line, font=desc_font, fill=MUTED)
             ty += 26
 
     draw_footer_bar(draw, width, height, footer_h)
