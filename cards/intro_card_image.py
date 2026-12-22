@@ -19,7 +19,18 @@ from .card_image_common import (
 
 # Bump this whenever render_intro_card_image's drawing changes -- see
 # get_intro_card_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v7"
+_TEMPLATE_VERSION = "v8"
+
+# Testing-team feedback (relayed): the 3 feature boxes explained the
+# mechanics (alerts, one card, answer in chat) but never said what a
+# drill actually IS or what the recipient will actually be asked to do
+# -- a brand-new employee getting this card has no context for why a
+# bot is messaging them at all.
+_WHAT_YOULL_DO = (
+    "When a drill starts, you'll get a short, realistic scenario right here -- e.g. "
+    "\"A vendor just got breached -- what do you do first?\" -- read it and tap the "
+    "button that matches what you'd really do. Takes under a minute, no prep needed."
+)
 
 _ICON_BG = (252, 234, 234)
 _ICON_FG = (60, 58, 58)
@@ -63,19 +74,26 @@ def render_intro_card_image(recipient_name: str, org_name: str) -> bytes:
     footer_line_h = 50
     footer_h = 10
 
-    subtitle = "Realistic, scenario-based drills that prove your incident plan works — run right here in chat."
+    subtitle = (
+        f"{org_name} uses TestMyPlan to run realistic incident drills -- so your team "
+        "knows exactly what to do before a real incident happens."
+        if org_name
+        else "Realistic, scenario-based drills that prove your incident plan works — run right here in chat."
+    )
 
     measure_img = Image.new("RGB", (10, 10))
     measure_draw = ImageDraw.Draw(measure_img)
     name_font = font(True, 24)
     desc_font = font(False, 20)
     subtitle_font = font(False, 24)
+    explainer_font = font(False, 21)
 
     cols = 3
     gap_box = 24
     col_w = (width - pad * 2 - gap_box * (cols - 1)) // cols
 
     subtitle_lines = wrap(measure_draw, subtitle, subtitle_font, width - pad * 2)
+    explainer_lines = wrap(measure_draw, _WHAT_YOULL_DO, explainer_font, width - pad * 2 - 32)
 
     box_h = 0
     for _, name, desc in _FEATURES:
@@ -84,7 +102,12 @@ def render_intro_card_image(recipient_name: str, org_name: str) -> bytes:
         h = 20 + 56 + 16 + len(name_lines) * 30 + 10 + len(desc_lines) * 27 + 24
         box_h = max(box_h, h)
 
-    height = pad + header_h + title_h + len(subtitle_lines) * 32 + gap + box_h + gap + footer_line_h + pad + footer_h
+    explainer_h = len(explainer_lines) * 28 + 32 + gap
+
+    height = (
+        pad + header_h + title_h + len(subtitle_lines) * 32 + gap + explainer_h + box_h + gap
+        + footer_line_h + pad + footer_h
+    )
 
     img = Image.new("RGB", (width, height), BG)
     draw = ImageDraw.Draw(img)
@@ -108,12 +131,27 @@ def render_intro_card_image(recipient_name: str, org_name: str) -> bytes:
     draw.text((x, y), prefix, font=title_font, fill=INK)
     x += draw.textlength(prefix, font=title_font)
     draw.text((x, y - 2), "TestMyPlan", font=brand_font, fill=BRAND_RED)
+    if recipient_name:
+        suffix = f", {recipient_name}"
+        x += draw.textlength("TestMyPlan", font=brand_font)
+        draw.text((x, y), suffix, font=title_font, fill=INK)
     y += title_h
 
     for line in subtitle_lines:
         draw.text((pad, y), line, font=subtitle_font, fill=MUTED)
         y += 32
     y += gap
+
+    # "What you'll actually do" -- plain-language explainer in its own
+    # tinted box, separate from the 3 mechanics boxes below it (sir's
+    # relay of testing-team feedback: the mechanics boxes alone didn't
+    # explain what a drill IS or what the recipient is expected to do).
+    draw.rounded_rectangle([pad, y, width - pad, y + explainer_h - gap], radius=12, fill=TEAL_BG)
+    ey = y + 16
+    for line in explainer_lines:
+        draw.text((pad + 16, ey), line, font=explainer_font, fill=INK)
+        ey += 28
+    y += explainer_h
 
     for i, (icon_key, name, desc) in enumerate(_FEATURES):
         bx = pad + i * (col_w + gap_box)
