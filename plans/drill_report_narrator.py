@@ -69,19 +69,9 @@ def narrate_drill(overview: dict, rto_hits: list[dict]) -> str | None:
 
     text = generate(prompt, system=_SYSTEM_PROMPT, max_tokens=300, temperature=0.4)
     if text is None:
-        logger.warning("NVIDIA drill-narration failed -- falling back to Gemini")
-        from .gemini_client import generate as gemini_generate
-
-        text = gemini_generate(f"{_SYSTEM_PROMPT}\n\n{prompt}")
-
-    if text is None:
-        # Same real third-option fix already applied to Agent 2
-        # (scenario_generator.py), Agent 1 (threat_profile_generator.py)
-        # and Agent 1.5 (threat_map_generator.py): NVIDIA and Gemini can
-        # both fail at once, so a different provider with its own
-        # separate quota/infra is a genuine second backup, not just
-        # another retry against an already-struggling pair.
-        logger.warning("Gemini drill-narration fallback also failed -- falling back to OpenAI")
+        # NVIDIA is primary, OpenAI is the one backup (sir's call --
+        # Gemini dropped from this chain; see threat_profile_generator.py).
+        logger.warning("NVIDIA drill-narration failed -- falling back to OpenAI")
         from .openai_client import generate as openai_generate
 
         text = openai_generate(prompt, system=_SYSTEM_PROMPT)
