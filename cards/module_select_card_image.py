@@ -25,7 +25,9 @@ from .card_image_common import (
 
 # Bump this whenever render_module_select_card_image's drawing changes
 # -- see get_module_select_card_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v12"
+_TEMPLATE_VERSION = "v13"
+
+_EXAMPLE_BG = (244, 241, 237)
 
 _ICON_BG = (252, 230, 230)
 _ICON_FG = (60, 58, 58)
@@ -108,14 +110,20 @@ def _draw_tag(draw: ImageDraw.ImageDraw, x: int, y: int, text: str, emphasized: 
 
 
 def render_module_select_card_image(
-    modules: list[tuple[str, str, str, bool, list[tuple[str, bool]]]], picked_count: int, total: int, footer_note: str = "",
-    single_module: bool = False,
+    modules: list[tuple[str, str, str, bool, list[tuple[str, bool]], str, str]], picked_count: int, total: int,
+    footer_note: str = "", single_module: bool = False, scored_on_note: str = "",
 ) -> bytes:
     """
-    modules: [(icon_key, title, description, checked, tags), ...]
+    modules: [(icon_key, title, description, checked, tags, example, covers), ...]
     tags: [(tag_text, emphasized), ...] shown under a "SCORED ON" label.
+    example: a short "e.g. ..." illustrative line shown in its own tinted
+    strip inside the box (testing-team feedback: the abstract blurb
+    needed something concrete).
+    covers: a short "Covers: ..." line of real incident categories.
     footer_note: optional tip line shown above the footer bar, with a
     small clock icon -- same role as the other cards' footer tips.
+    scored_on_note: shown once under the subtitle, explaining what the
+    "SCORED ON" tags actually mean in plain words.
     """
     width = 1560
     pad = 72
@@ -136,10 +144,15 @@ def render_module_select_card_image(
     subtitle = "Each one is scored on what matters for that kind of incident. Nothing here is permanent."
     subtitle_lines = wrap(measure_draw, subtitle, subtitle_font, width - pad * 2)
 
+    scored_note_font = font(False, 22)
+    scored_note_lines = wrap(measure_draw, scored_on_note, scored_note_font, width - pad * 2) if scored_on_note else []
+
     cols = len(modules) or 1
     gap_box = 30
     col_w = (width - pad * 2 - gap_box * (cols - 1)) // cols
     tag_area_w = col_w - 60
+    example_font = font(False, 21)
+    covers_font = font(False, 21)
 
     def _tags_height(tags: list) -> int:
         if not tags:
@@ -154,18 +167,33 @@ def render_module_select_card_image(
             row_w += tw
         return 20 + 20 + rows * 35 + (rows - 1) * 12
 
+    def _example_height(example: str) -> int:
+        if not example:
+            return 0
+        lines = wrap(measure_draw, example, example_font, col_w - 60 - 24)
+        return 16 + len(lines) * 27 + 14
+
+    def _covers_height(covers: str) -> int:
+        if not covers:
+            return 0
+        lines = wrap(measure_draw, covers, covers_font, col_w - 60)
+        return 10 + len(lines) * 27
+
     box_h = 0
-    for _, name, desc, _checked, tags in modules:
+    for _, name, desc, _checked, tags, example, covers in modules:
         name_lines = wrap(measure_draw, name, name_font, col_w - 60)
         desc_lines = wrap(measure_draw, desc, desc_font, col_w - 60)
-        h = 26 + 70 + 20 + len(name_lines) * 38 + 13 + len(desc_lines) * 34 + _tags_height(tags) + 30
+        h = (
+            26 + 70 + 20 + len(name_lines) * 38 + 13 + len(desc_lines) * 34
+            + _example_height(example) + _covers_height(covers) + _tags_height(tags) + 30
+        )
         box_h = max(box_h, h)
 
     footer_note_lines = wrap(measure_draw, footer_note, font(False, 25), width - pad * 2 - 50) if footer_note else []
     footer_note_h = (len(footer_note_lines) * 33 + 25) if footer_note_lines else 0
 
     height = (
-        pad + header_h + title_h + len(subtitle_lines) * 40 + gap + box_h + gap + counter_h
+        pad + header_h + title_h + len(subtitle_lines) * 40 + len(scored_note_lines) * 30 + gap + box_h + gap + counter_h
         + footer_note_h + pad + footer_h
     )
 
@@ -199,9 +227,14 @@ def render_module_select_card_image(
     for line in subtitle_lines:
         draw.text((pad, y), line, font=subtitle_font, fill=MUTED)
         y += 40
+
+    for line in scored_note_lines:
+        draw.text((pad, y), line, font=scored_note_font, fill=MUTED)
+        y += 30
+
     y += gap
 
-    for i, (icon_key, name, desc, checked, tags) in enumerate(modules):
+    for i, (icon_key, name, desc, checked, tags, example, covers) in enumerate(modules):
         bx = pad + i * (col_w + gap_box)
         draw.rounded_rectangle([bx, y, bx + col_w, y + box_h], radius=16, fill=CARD_BG, outline=CARD_BORDER, width=2)
         icon_size = 70
@@ -226,6 +259,23 @@ def render_module_select_card_image(
         for line in wrap(draw, desc, desc_font, col_w - 60):
             draw.text((bx + 26, ty), line, font=desc_font, fill=MUTED)
             ty += 34
+
+        if example:
+            ty += 16
+            ex_lines = wrap(draw, example, example_font, col_w - 60 - 24)
+            ex_h = len(ex_lines) * 27 + 14
+            draw.rounded_rectangle([bx + 26, ty, bx + col_w - 26, ty + ex_h], radius=8, fill=_EXAMPLE_BG)
+            ex_ty = ty + 7
+            for line in ex_lines:
+                draw.text((bx + 38, ex_ty), line, font=example_font, fill=INK)
+                ex_ty += 27
+            ty += ex_h
+
+        if covers:
+            ty += 10
+            for line in wrap(draw, covers, covers_font, col_w - 60):
+                draw.text((bx + 26, ty), line, font=covers_font, fill=MUTED)
+                ty += 27
 
         if tags:
             ty += 20
@@ -271,29 +321,30 @@ def render_module_select_card_image(
 
 def get_module_select_card_image_url(
     backend_url: str,
-    modules: list[tuple[str, str, str, bool, list[tuple[str, bool]]]],
+    modules: list[tuple[str, str, str, bool, list[tuple[str, bool]], str, str]],
     picked_count: int,
     total: int,
     footer_note: str = "",
     single_module: bool = False,
+    scored_on_note: str = "",
 ) -> str:
     # _TEMPLATE_VERSION folded into the cache key so a future design
     # change regenerates every image instead of keeping an
     # already-cached file from before the change. The checked state is
     # also in the key, so toggling a module always regenerates (not
     # reuses a stale cached image showing the old state).
-    def _mod_key(k: str, n: str, d: str, c: bool, tags: list) -> str:
+    def _mod_key(k: str, n: str, d: str, c: bool, tags: list, example: str, covers: str) -> str:
         tags_key = ";".join(f"{t}:{int(e)}" for t, e in tags)
-        return f"{k}:{n}:{d}:{int(c)}:{tags_key}"
+        return f"{k}:{n}:{d}:{int(c)}:{tags_key}:{example}:{covers}"
 
     key_source = "|".join([
-        _TEMPLATE_VERSION, str(picked_count), str(total), footer_note, str(single_module),
-        ";".join(_mod_key(k, n, d, c, tags) for k, n, d, c, tags in modules),
+        _TEMPLATE_VERSION, str(picked_count), str(total), footer_note, str(single_module), scored_on_note,
+        ";".join(_mod_key(k, n, d, c, tags, example, covers) for k, n, d, c, tags, example, covers in modules),
     ])
     key = hashlib.sha1(key_source.encode("utf-8")).hexdigest()[:20]
     filename = f"moduleselect_{key}.png"
     path = GENERATED_DIR / filename
     if not path.exists():
-        data = render_module_select_card_image(modules, picked_count, total, footer_note, single_module)
+        data = render_module_select_card_image(modules, picked_count, total, footer_note, single_module, scored_on_note)
         cache_write(path, data)
     return f"{backend_url}/assets/generated/{filename}"

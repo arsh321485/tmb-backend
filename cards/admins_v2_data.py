@@ -222,6 +222,33 @@ _MODULE_TAGS = {
     "privacy": [("Notification clock", True), ("Detect → contain", True), ("Forensic preservation", False), ("Data-subject impact", False)],
 }
 
+# Testing-team feedback: the module boxes weren't informative enough --
+# an abstract one-line blurb plus bare "SCORED ON" tags with no context
+# didn't tell a first-time admin what a drill in this module actually
+# looks like. A concrete illustrative example (clearly marked "e.g." --
+# not a promise of the exact content generated, since that's real AI
+# output specific to each org's threat profile) and a plain-English
+# "covers" line make the abstract blurb concrete.
+_MODULE_EXAMPLE = {
+    "cyber": "e.g. Ransomware encrypts your finance servers overnight",
+    "ot_ics": "e.g. A plant control system is remotely tampered with",
+    "privacy": "e.g. A vendor exposes customer records in a breach",
+}
+
+_MODULE_COVERS = {
+    "cyber": "Covers: ransomware, data breach, DDoS, insider threat",
+    "ot_ics": "Covers: plant/grid tampering, safety-system failure, OT isolation",
+    "privacy": "Covers: breach notification, data-subject rights, regulator reporting",
+}
+
+# Shown once, under the subtitle -- explains what "SCORED ON" means in
+# plain words instead of leaving the admin to guess from short tag
+# labels alone.
+MODULE_SCORED_ON_NOTE = (
+    "\"SCORED ON\" is what we actually measure in a drill -- how fast you detect and "
+    "contain an incident and how cleanly you recover, not just whether someone noticed."
+)
+
 
 def _ot_addon_upgrade_block(team_id: str) -> dict | None:
     """Shown only to an already-paid Program workspace that hasn't
@@ -290,11 +317,19 @@ def build_admins_card(state: dict, people: list, current_user_id: str, entitled_
             _MODULE_BLURB.get(mod["id"], mod["note"]),
             mod["id"] in selected_modules,
             _MODULE_TAGS.get(mod["id"], []),
+            _MODULE_EXAMPLE.get(mod["id"], ""),
+            _MODULE_COVERS.get(mod["id"], ""),
         )
         for mod in toggleable
     ]
     image_url = get_module_select_card_image_url(
-        settings.BACKEND_URL, image_modules, picked_count, len(toggleable), "", single_module=len(toggleable) <= 1
+        settings.BACKEND_URL,
+        image_modules,
+        picked_count,
+        len(toggleable),
+        "",
+        single_module=len(toggleable) <= 1,
+        scored_on_note=MODULE_SCORED_ON_NOTE,
     )
     ot_addon_block = _ot_addon_upgrade_block(team_id)
 
