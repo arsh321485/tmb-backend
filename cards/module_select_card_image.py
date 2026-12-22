@@ -25,7 +25,7 @@ from .card_image_common import (
 
 # Bump this whenever render_module_select_card_image's drawing changes
 # -- see get_module_select_card_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v13"
+_TEMPLATE_VERSION = "v14"
 
 _EXAMPLE_BG = (244, 241, 237)
 
@@ -185,7 +185,7 @@ def render_module_select_card_image(
         desc_lines = wrap(measure_draw, desc, desc_font, col_w - 60)
         h = (
             26 + 70 + 20 + len(name_lines) * 38 + 13 + len(desc_lines) * 34
-            + _example_height(example) + _covers_height(covers) + _tags_height(tags) + 30
+            + _example_height(example) + _covers_height(covers) + _tags_height(tags) + 46
         )
         box_h = max(box_h, h)
 
