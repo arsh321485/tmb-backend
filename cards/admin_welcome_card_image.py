@@ -19,7 +19,14 @@ from .card_image_common import (
 
 # Bump this whenever render_admin_welcome_card_image's drawing changes
 # -- see get_admin_welcome_card_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v13"
+_TEMPLATE_VERSION = "v14"
+
+# Light grey line color for the connector between step badges -- plain
+# INK was too heavy/flat here and read as an unrelated divider rather
+# than something tying the numbered steps together (sir's call: this
+# needed a real numbered-badge treatment, not a bare line with floating
+# text, so the admin can actually tell "step 1 -> step 2" at a glance).
+_STEP_LINE = (214, 210, 209)
 
 _STEPS_WITH_MODULE_PICK = [
     ("01", "Select modules", "Cybersecurity, Privacy and more"),
@@ -100,25 +107,30 @@ def render_admin_welcome_card_image(user_name: str, show_select_modules: bool = 
     y += pill_h + gap_before_timeline
 
     col_w = (width - pad * 2) // len(steps)
-    line_y = y + 8
-    draw.line([(pad, line_y), (width - pad, line_y)], fill=INK, width=2)
+    badge_r = 22
+    line_y = y + badge_r
+    centers = [pad + col_w * i + badge_r for i in range(len(steps))]
+    draw.line([(centers[0], line_y), (centers[-1], line_y)], fill=_STEP_LINE, width=3)
 
-    num_font = font(True, 26)
+    num_font = font(True, 22)
     title_font2 = font(True, 30)
     desc_font = font(False, 20)
 
     for i, (num, step_title, desc) in enumerate(steps):
-        cx = pad + col_w * i
-        draw.ellipse([cx - 7, line_y - 7, cx + 7, line_y + 7], fill=BRAND_RED)
-        ty = line_y + 28
-        draw.text((cx, ty), num, font=num_font, fill=BRAND_RED)
-        ty += 42
+        cx = centers[i]
+        draw.ellipse([cx - badge_r, line_y - badge_r, cx + badge_r, line_y + badge_r], fill=BRAND_RED)
+        num_bbox = draw.textbbox((0, 0), num, font=num_font)
+        num_w, num_h = num_bbox[2] - num_bbox[0], num_bbox[3] - num_bbox[1]
+        draw.text((cx - num_w / 2, line_y - num_h / 2 - num_bbox[1]), num, font=num_font, fill="white")
+
+        text_x = pad + col_w * i
+        ty = line_y + badge_r + 18
         for line in wrap(draw, step_title, title_font2, col_w - 24):
-            draw.text((cx, ty), line, font=title_font2, fill=INK)
+            draw.text((text_x, ty), line, font=title_font2, fill=INK)
             ty += 36
         ty += 6
         for line in wrap(draw, desc, desc_font, col_w - 24):
-            draw.text((cx, ty), line, font=desc_font, fill=MUTED)
+            draw.text((text_x, ty), line, font=desc_font, fill=MUTED)
             ty += 26
 
     draw_footer_bar(draw, width, height, footer_h)
