@@ -19,11 +19,13 @@ from .card_image_common import (
 
 # Bump this whenever render_admin_welcome_card_image's drawing changes
 # -- see get_admin_welcome_card_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v15"
+_TEMPLATE_VERSION = "v16"
 
-# Light grey line color for the connector running down the left side of
-# the numbered badges.
+# Light grey line color for the connector running between numbered
+# badges in each row.
 _STEP_LINE = (214, 210, 209)
+
+_STEPS_PER_ROW = 3
 
 # Testing-team feedback (sir's relay): the old 2-3 step summary didn't
 # give a first-time admin a real feel for what each tab in the command
@@ -69,20 +71,26 @@ def render_admin_welcome_card_image(user_name: str, show_select_modules: bool = 
     subtitle_font = font(False, 24)
     subtitle_lines = wrap(measure_draw, subtitle, subtitle_font, width - pad * 2)
 
-    # Vertical list this time (badge + text_x column, one step per row)
-    # instead of side-by-side columns -- 6 steps side-by-side left no
-    # real room for description text at 1200px wide.
+    # Horizontal grid, _STEPS_PER_ROW columns per row, as many rows as
+    # needed -- a single row of 6 left no room for description text at
+    # 1200px wide, so this wraps into 2 rows of 3 instead (sir's call:
+    # horizontal, not the vertical list) while keeping each column wide
+    # enough for the full description to read in 1-2 lines.
     badge_r = 22
-    text_x_offset = badge_r * 2 + 24
-    title_font2 = font(True, 28)
-    desc_font = font(False, 20)
-    row_gap = 22
-    step_heights = []
-    for _, step_title, desc in steps:
-        title_lines = wrap(measure_draw, step_title, title_font2, width - pad * 2 - text_x_offset - pad)
-        desc_lines = wrap(measure_draw, desc, desc_font, width - pad * 2 - text_x_offset - pad)
-        step_heights.append(max(badge_r * 2, len(title_lines) * 34 + 6 + len(desc_lines) * 26))
-    timeline_h = sum(step_heights) + row_gap * (len(steps) - 1)
+    col_w = (width - pad * 2) // _STEPS_PER_ROW
+    title_font2 = font(True, 26)
+    desc_font = font(False, 19)
+    row_v_gap = 30
+    rows = [steps[i:i + _STEPS_PER_ROW] for i in range(0, len(steps), _STEPS_PER_ROW)]
+    row_heights = []
+    for row in rows:
+        row_h = badge_r * 2
+        for _, step_title, desc in row:
+            title_lines = wrap(measure_draw, step_title, title_font2, col_w - 24)
+            desc_lines = wrap(measure_draw, desc, desc_font, col_w - 24)
+            row_h = max(row_h, badge_r * 2 + 18 + len(title_lines) * 32 + 6 + len(desc_lines) * 24)
+        row_heights.append(row_h)
+    timeline_h = sum(row_heights) + row_v_gap * (len(rows) - 1)
 
     height = pad + header_h + title_h + len(subtitle_lines) * 32 + 16 + pill_h + gap_before_timeline + timeline_h + pad + footer_h
 
@@ -131,34 +139,33 @@ def render_admin_welcome_card_image(user_name: str, show_select_modules: bool = 
     draw.text((pad + 40, y + 12), pill_text, font=pill_font, fill=TEAL)
     y += pill_h + gap_before_timeline
 
-    cx = pad + badge_r
-    text_x = pad + text_x_offset
     num_font = font(True, 22)
-
-    centers_y = []
     row_y = y
-    for step_h in step_heights:
-        centers_y.append(row_y + badge_r)
-        row_y += step_h + row_gap
 
-    if len(centers_y) > 1:
-        draw.line([(cx, centers_y[0]), (cx, centers_y[-1])], fill=_STEP_LINE, width=3)
+    for row_i, row in enumerate(rows):
+        centers_x = [pad + col_w * i + badge_r for i in range(len(row))]
+        line_y = row_y + badge_r
+        if len(centers_x) > 1:
+            draw.line([(centers_x[0], line_y), (centers_x[-1], line_y)], fill=_STEP_LINE, width=3)
 
-    for i, (num, step_title, desc) in enumerate(steps):
-        badge_cy = centers_y[i]
-        draw.ellipse([cx - badge_r, badge_cy - badge_r, cx + badge_r, badge_cy + badge_r], fill=BRAND_RED)
-        num_bbox = draw.textbbox((0, 0), num, font=num_font)
-        num_w, num_h = num_bbox[2] - num_bbox[0], num_bbox[3] - num_bbox[1]
-        draw.text((cx - num_w / 2, badge_cy - num_h / 2 - num_bbox[1]), num, font=num_font, fill="white")
+        for i, (num, step_title, desc) in enumerate(row):
+            cx = centers_x[i]
+            draw.ellipse([cx - badge_r, line_y - badge_r, cx + badge_r, line_y + badge_r], fill=BRAND_RED)
+            num_bbox = draw.textbbox((0, 0), num, font=num_font)
+            num_w, num_h = num_bbox[2] - num_bbox[0], num_bbox[3] - num_bbox[1]
+            draw.text((cx - num_w / 2, line_y - num_h / 2 - num_bbox[1]), num, font=num_font, fill="white")
 
-        ty = badge_cy - badge_r
-        for line in wrap(draw, step_title, title_font2, width - pad - text_x):
-            draw.text((text_x, ty), line, font=title_font2, fill=INK)
-            ty += 34
-        ty += 6
-        for line in wrap(draw, desc, desc_font, width - pad - text_x):
-            draw.text((text_x, ty), line, font=desc_font, fill=MUTED)
-            ty += 26
+            text_x = pad + col_w * i
+            ty = line_y + badge_r + 18
+            for line in wrap(draw, step_title, title_font2, col_w - 24):
+                draw.text((text_x, ty), line, font=title_font2, fill=INK)
+                ty += 32
+            ty += 6
+            for line in wrap(draw, desc, desc_font, col_w - 24):
+                draw.text((text_x, ty), line, font=desc_font, fill=MUTED)
+                ty += 24
+
+        row_y += row_heights[row_i] + row_v_gap
 
     draw_footer_bar(draw, width, height, footer_h)
 
