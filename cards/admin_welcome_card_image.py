@@ -19,7 +19,7 @@ from .card_image_common import (
 
 # Bump this whenever render_admin_welcome_card_image's drawing changes
 # -- see get_admin_welcome_card_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v16"
+_TEMPLATE_VERSION = "v17"
 
 # Light grey line color for the connector running between numbered
 # badges in each row.
@@ -36,20 +36,20 @@ _STEPS_PER_ROW = 3
 # side-by-side columns, since 6 steps side-by-side in a 1200px-wide
 # image left no room for real description text.
 _STEPS_WITH_MODULE_PICK = [
-    ("01", "Select modules", "Pick which areas we test (Cybersecurity, Privacy, OT/ICS) -- this decides which threats and drills apply to you"),
-    ("02", "Review your threat profile", "We auto-generate the real threats your org likely faces, based on your industry -- you review and approve them"),
-    ("03", "Staff teams", "Assign a primary and backup person for every role, so drills have real people to notify"),
-    ("04", "See your threat mapping", "Each approved threat breaks down into the real incidents your team could face"),
-    ("05", "Trigger a drill", "Run it live -- now, scheduled, or as a surprise -- and everyone gets notified exactly like a real incident"),
-    ("06", "Get your report", "See who responded, how fast, and where the gaps are"),
+    ("01", "Select modules", "Cybersecurity, Privacy and more"),
+    ("02", "Review threat profile", "Your org's real threats, auto-generated"),
+    ("03", "Staff teams", "A primary and backup for every role"),
+    ("04", "Threat mapping", "Threats broken into real incidents"),
+    ("05", "Trigger a drill", "Now, scheduled, or as a surprise"),
+    ("06", "Get your report", "Who responded, how fast, and the gaps"),
 ]
 
 _STEPS_NO_MODULE_PICK = [
-    ("01", "Review your threat profile", "We auto-generate the real threats your org likely faces, based on your industry -- you review and approve them"),
-    ("02", "Staff teams", "Assign a primary and backup person for every role, so drills have real people to notify"),
-    ("03", "See your threat mapping", "Each approved threat breaks down into the real incidents your team could face"),
-    ("04", "Trigger a drill", "Run it live -- now, scheduled, or as a surprise -- and everyone gets notified exactly like a real incident"),
-    ("05", "Get your report", "See who responded, how fast, and where the gaps are"),
+    ("01", "Review threat profile", "Your org's real threats, auto-generated"),
+    ("02", "Staff teams", "A primary and backup for every role"),
+    ("03", "Threat mapping", "Threats broken into real incidents"),
+    ("04", "Trigger a drill", "Now, scheduled, or as a surprise"),
+    ("05", "Get your report", "Who responded, how fast, and the gaps"),
 ]
 
 
