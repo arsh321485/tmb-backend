@@ -31,6 +31,7 @@ PLAN_CARDS = [
         "title": "Essentials -- $399 one payment",
         "body": "Prove one plan works, in three months. Any one module. One threat, one incident, one scenario.",
         "needs_module_pick": True,
+        "plan_type": "ONE-TIME PAYMENT",
     },
     {
         "key": "program",
@@ -39,6 +40,7 @@ PLAN_CARDS = [
         "title": "Program -- $2,499 / year",
         "body": "A year-round preparedness programme. Cybersecurity and Data Protection included.",
         "needs_module_pick": False,
+        "plan_type": "YEARLY SUBSCRIPTION",
     },
     {
         "key": "ot_addon",
@@ -47,6 +49,13 @@ PLAN_CARDS = [
         "title": "OT and ICS add-on -- $1,499 / year",
         "body": "Adds the OT and ICS module to an existing Program subscription.",
         "needs_module_pick": False,
+        "plan_type": "ADD-ON -- REQUIRES PROGRAM",
+        # Rendered smaller/indented and without its own divider above it
+        # (see build_paywall_card) so it visually reads as "attached to
+        # Program", not a 5th standalone plan -- testing-team feedback:
+        # all 4 cards looked identical/independent, which was confusing
+        # since this one can't actually be bought on its own.
+        "indent": True,
     },
     {
         "key": "single_drill",
@@ -55,6 +64,7 @@ PLAN_CARDS = [
         "title": "Single drill -- $149 one payment",
         "body": "Run one live drill, no subscription. Pick the module for this drill.",
         "needs_module_pick": True,
+        "plan_type": "ONE-TIME PAYMENT",
     },
 ]
 
@@ -88,10 +98,22 @@ def _plan_blocks(team_id: str, plan: dict, selected_module: str | None) -> list:
     from .paywall_card_image import get_plan_card_image_url
     from .signed_links import sign_checkout_params
 
-    image_url = get_plan_card_image_url(settings.BACKEND_URL, plan["key"], plan["name"], plan["price"], plan["body"])
-    blocks = [
-        {"type": "image", "image_url": image_url, "alt_text": f"{plan['name']} -- {plan['price']}"},
-    ]
+    image_url = get_plan_card_image_url(
+        settings.BACKEND_URL,
+        plan["key"],
+        plan["name"],
+        plan["price"],
+        plan["body"],
+        plan.get("plan_type", ""),
+        plan.get("indent", False),
+    )
+    blocks = []
+    if plan.get("indent"):
+        # Ties this card to the plan right above it instead of reading
+        # as a 5th independent option (see PLAN_CARDS comment on
+        # ot_addon).
+        blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": ":heavy_plus_sign: *Add to your Program plan above*"}]})
+    blocks.append({"type": "image", "image_url": image_url, "alt_text": f"{plan['name']} -- {plan['price']}"})
 
     if plan["needs_module_pick"]:
         options = [
@@ -166,7 +188,12 @@ def build_paywall_card(team_id: str, selected_modules: dict | None = None) -> di
     ]
     for i, plan in enumerate(PLAN_CARDS):
         blocks.extend(_plan_blocks(team_id, plan, selected_modules.get(plan["key"])))
-        if i < len(PLAN_CARDS) - 1:
+        is_last = i == len(PLAN_CARDS) - 1
+        # No divider between Program and the OT add-on right after it --
+        # a divider would cut the visual tie the "+ Add to your Program
+        # plan above" note and the indent are meant to create.
+        next_is_addon = not is_last and PLAN_CARDS[i + 1].get("indent")
+        if not is_last and not next_is_addon:
             blocks.append({"type": "divider"})
 
     return {"blocks": blocks[:50]}
