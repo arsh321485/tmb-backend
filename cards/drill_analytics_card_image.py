@@ -178,10 +178,7 @@ def render_overview_image(data: dict) -> bytes:
     iy2 += 12
     draw.text((ix2, iy2), "Preparedness = 100 × planned ÷ actual total response time", font=font(False, 14), fill=MUTED)
     iy2 += 20
-    raw_pct = round(100 * data["planned_total_min"] / data["actual_total_min"]) if data["actual_total_min"] else 0
-    formula_text = f"100 × {round(data['planned_total_min'])} min ÷ {round(data['actual_total_min'])} min = {raw_pct}"
-    if raw_pct > 100:
-        formula_text += f" (capped at {data['preparedness']})"
+    formula_text = f"100 × {round(data['planned_total_min'])} min ÷ {round(data['actual_total_min'])} min = {data['preparedness']}"
     draw.text((ix2, iy2), formula_text, font=font(True, 15), fill=INK)
 
     y += box_h + gap
