@@ -352,11 +352,19 @@ def notify_module_owner_leaver(slack_team_id: str, team_name: str, role: str, le
         return False
 
 
-def notify_module_owner_no_coverage(slack_team_id: str, team_name: str, role: str, declined_by_user_id: str, bot_token: str) -> bool:
+def notify_module_owner_no_coverage(
+    slack_team_id: str, catalog_team_id: str, team_name: str, role: str, declined_by_user_id: str, bot_token: str,
+    both_declined: bool = False,
+) -> bool:
     """Someone declined a role (v2_role_decline) and there was no backup
     to hand it to -- the first admin is the one real person who
     needs to know this role is now uncovered, since nothing else in the
-    system will surface it otherwise."""
+    system will surface it otherwise. both_declined (real, read from
+    TeamMember.declined_by, not assumed) makes the message specific
+    instead of generic. Includes a real "Reassign" button that opens
+    the same role-assignment modal the Teams card itself uses, so the
+    admin can fix it right from this DM instead of having to go find
+    the Teams tab themselves."""
     from workspaces.models import get_first_admin
 
     owner_id = get_first_admin(slack_team_id)
@@ -370,11 +378,33 @@ def notify_module_owner_no_coverage(slack_team_id: str, team_name: str, role: st
         by_code = {p["i"]: p for p in get_workspace_people(bot_token)}
         decliner_name = by_code.get(declined_by_user_id, {}).get("n", "Someone")
 
-        text = (
-            f":rotating_light: *{role}* on *{team_name}* has no coverage — "
-            f"{decliner_name} can't cover it and no backup is on file. Please reassign."
-        )
-        _call("chat.postMessage", bot_token, channel=dm_channel_id, text=text)
+        if both_declined:
+            text = (
+                f":rotating_light: *{role}* on *{team_name}* has no coverage — "
+                f"both the Primary and Backup declined this role. Please reassign."
+            )
+        else:
+            text = (
+                f":rotating_light: *{role}* on *{team_name}* has no coverage — "
+                f"{decliner_name} can't cover it and no backup is on file. Please reassign."
+            )
+
+        blocks = [
+            {"type": "section", "text": {"type": "mrkdwn", "text": text}},
+            {
+                "type": "actions",
+                "elements": [
+                    {
+                        "type": "button",
+                        "text": {"type": "plain_text", "text": ":arrows_counterclockwise: Reassign this role", "emoji": True},
+                        "action_id": "v2_role_reassign_from_dm",
+                        "value": f"{catalog_team_id}|{role}",
+                        "style": "primary",
+                    }
+                ],
+            },
+        ]
+        _call("chat.postMessage", bot_token, channel=dm_channel_id, text=text, blocks=blocks)
         return True
     except SlackApiError:
         logger.exception("Failed to notify first admin about uncovered role %s / %s", team_name, role)

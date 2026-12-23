@@ -176,23 +176,38 @@ def get_teams(request, team_id, slack_user_id):
             backup_ids = list(tm.backup_slack_user_ids) if tm else []
             dm_status = dict(tm.dm_status) if tm and tm.dm_status else {}
             acknowledged = set((tm.acknowledged_by or {}).keys()) if tm else set()
+            declined = set((tm.declined_by or {}).keys()) if tm else set()
+
+            def _status_for(uid: str | None) -> str | None:
+                # "declined" (real -- they tapped "I can't cover this
+                # role") always wins over "acknowledged"/"sent": if
+                # someone was later reassigned over a decline, a new
+                # uid replaces the old one in primary/backup_ids so the
+                # stale decline wouldn't match anyway.
+                if not uid:
+                    return None
+                if uid in declined:
+                    return "declined"
+                if uid in acknowledged:
+                    return "acknowledged"
+                return dm_status.get(uid)
+
+            primary_status = _status_for(primary_ids[0] if primary_ids else None)
+            backup_status = _status_for(backup_ids[0] if backup_ids else None)
             members.append({
                 "role": role_name,
                 "priority": role["priority"],
                 "primary_slack_user_ids": primary_ids,
                 "backup_slack_user_ids": backup_ids,
-                # Same real delivery/ack status the Slack Teams card's
-                # own _dm_tag shows -- "acknowledged" (they opened the
-                # card and confirmed) always wins over just "sent"
-                # (it reached them but they may not have read it yet).
-                "primary_status": (
-                    "acknowledged" if primary_ids and primary_ids[0] in acknowledged
-                    else dm_status.get(primary_ids[0]) if primary_ids else None
-                ),
-                "backup_status": (
-                    "acknowledged" if backup_ids and backup_ids[0] in acknowledged
-                    else dm_status.get(backup_ids[0]) if backup_ids else None
-                ),
+                # Same real delivery/ack/decline status the Slack Teams
+                # card's own _dm_tag shows.
+                "primary_status": primary_status,
+                "backup_status": backup_status,
+                # Real: true only when BOTH primary and backup have an
+                # actual declined_by entry on this role right now -- not
+                # inferred, read straight from the same dict Slack's own
+                # decline handler writes to.
+                "both_declined": primary_status == "declined" and backup_status == "declined",
                 "responsibility": activities[0]["responsibility"] if activities else "",
                 "activities": [{"activity": a["activity"], "phase": a["phase"]} for a in activities],
             })

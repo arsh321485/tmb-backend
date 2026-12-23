@@ -1115,9 +1115,17 @@ def handle_block_action_v2(payload: dict) -> None:
                 # Nobody left to cover this role -- either the backup
                 # declined, or the primary declined with no backup on
                 # file. Alert the People & Roles owner instead of letting
-                # the gap go unnoticed.
+                # the gap go unnoticed. both_declined read straight from
+                # the real declined_by dict (not assumed from which one
+                # just clicked), so the message says exactly what
+                # happened.
                 if not backup_notified:
-                    role_welcome_v2.notify_module_owner_no_coverage(slack_team_id, team_name, role, current_user_id, bot_token)
+                    primary_declined = bool(member.primary_slack_user_ids and member.primary_slack_user_ids[0] in member.declined_by)
+                    backup_declined = bool(member.backup_slack_user_ids and member.backup_slack_user_ids[0] in member.declined_by)
+                    role_welcome_v2.notify_module_owner_no_coverage(
+                        slack_team_id, catalog_team_id, team_name, role, current_user_id, bot_token,
+                        both_declined=primary_declined and backup_declined,
+                    )
             card = role_welcome_v2.build_decline_done_card(team_name, role, backup_notified)
 
         else:  # v2_role_ack_confirm
@@ -1172,6 +1180,46 @@ def handle_block_action_v2(payload: dict) -> None:
                 )
             except Exception:
                 logger.exception("Failed to send post-acknowledge 'we'll notify you' DM to %s", current_user_id)
+        return
+
+    if action_id == "v2_role_reassign_from_dm":
+        # "Reassign this role" button on the no-coverage DM -- pushes
+        # the real Teams card (wherever the admin's own copy of it
+        # lives) straight into that role's assignment picker, so they
+        # don't have to go find the Teams tab themselves.
+        value = action.get("value", "")
+        reassign_team_id, _, reassign_role = value.partition("|")
+        dm_channel_id = payload.get("channel", {}).get("id", "")
+        dm_message_ts = payload.get("message", {}).get("ts", "")
+
+        location = persistence_v2.load_teams_card_location(slack_team_id) if slack_team_id else {}
+        if reassign_team_id and reassign_role and location.get("channel_id") and location.get("message_ts") and bot_token:
+            saved = persistence_v2.load_teams_state(slack_team_id)
+            state = {
+                "teams": saved["teams"],
+                "resp": saved["resp"],
+                "expanded_team": reassign_team_id,
+                "add": {"team_id": reassign_team_id, "role": reassign_role, "primary": [], "backup": []},
+            }
+            people = get_workspace_people(bot_token)
+            fresh_card = with_nav_bar_v2(build_teams_card(state, people, slack_team_id=slack_team_id), "teams")
+            requests.post(
+                "https://slack.com/api/chat.update",
+                headers={"Authorization": f"Bearer {bot_token}"},
+                json={"channel": location["channel_id"], "ts": location["message_ts"], **fresh_card},
+                timeout=10,
+            )
+            confirm_text = ":white_check_mark: Opened in your Command Center's Teams tab -- head there to pick someone new."
+        else:
+            confirm_text = ":warning: Couldn't jump there automatically -- open the Teams tab yourself to reassign this role."
+
+        if dm_channel_id and bot_token:
+            requests.post(
+                "https://slack.com/api/chat.postMessage",
+                headers={"Authorization": f"Bearer {bot_token}"},
+                json={"channel": dm_channel_id, "text": confirm_text},
+                timeout=10,
+            )
         return
 
     if action_id == "v2_team_role_remove":
