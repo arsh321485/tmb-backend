@@ -351,6 +351,7 @@ def render_team_breakdown_image(data: dict) -> bytes:
         half_w = bar_w_max // 2
         bar_w = half_w * abs(dev) / max_abs_dev
         bar_color = _ACTUAL_RED if dev > 0 else TEAL
+        draw.rounded_rectangle([col_bar_x, mid_y + 4, col_bar_x + bar_w_max, mid_y + 16], radius=4, fill=_BAR_TRACK)
         draw.line([(center_x, mid_y), (center_x, mid_y + 20)], fill=CARD_BORDER, width=1)
         if dev > 0:
             draw.rounded_rectangle([center_x, mid_y + 4, center_x + max(2, bar_w), mid_y + 16], radius=4, fill=bar_color)
