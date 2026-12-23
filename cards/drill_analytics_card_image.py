@@ -48,7 +48,7 @@ def render_overview_image(data: dict) -> bytes:
     header_h = 56
     gap = 20
     meta_h = 24
-    box_h = 266
+    box_h = 300
     tile_h = 90
     phase_row_h = 56
     footer_h = 10
@@ -115,7 +115,7 @@ def render_overview_image(data: dict) -> bytes:
     bucket_w = bucket_tw + 24
     draw.rounded_rectangle([bx1 + col_w - ipad - bucket_w, iy - 2, bx1 + col_w - ipad, iy - 2 + 24], radius=12, fill=(250, 233, 210))
     draw.text((bx1 + col_w - ipad - bucket_w + 12, iy + 2), bucket_text, font=bucket_font, fill=(184, 120, 40))
-    iy += 30 + 40  # extra breathing room so the shorter box isn't top-heavy next to box 2
+    iy += 30
 
     score_font = font(True, 48)
     denom_font = font(True, 22)
@@ -135,18 +135,22 @@ def render_overview_image(data: dict) -> bytes:
         draw.rectangle([sx0, iy, sx1, iy + bar_h], fill=seg_colors[i])
     tick_x = ix + bar_w * min(data["preparedness"], 100) / 100
     draw.line([(tick_x, iy - 4), (tick_x, iy + bar_h + 4)], fill=INK, width=2)
-    iy += bar_h + 14
+    iy += bar_h + 24
 
-    legend_font = font(False, 13)
-    legend_items = [("At risk <50", seg_colors[0]), ("Developing 50-74", seg_colors[1]), ("Prepared 75-89", seg_colors[2]), ("Resilient 90+", seg_colors[3])]
-    lx = ix
-    for i, (text, color) in enumerate(legend_items):
-        draw.ellipse([lx, iy + 3, lx + 10, iy + 13], fill=color)
-        draw.text((lx + 16, iy), text, font=legend_font, fill=MUTED)
-        lx += draw.textlength(text, font=legend_font) + 40
-        if i == 1:
-            lx = ix
-            iy += 20
+    legend_label_font = font(True, 14)
+    legend_range_font = font(False, 14)
+    legend_items = [
+        ("At risk", "below 50 — needs significant improvement", seg_colors[0]),
+        ("Developing", "50-74 — some gaps remain", seg_colors[1]),
+        ("Prepared", "75-89 — solid, minor gaps", seg_colors[2]),
+        ("Resilient", "90+ — ready for a real incident", seg_colors[3]),
+    ]
+    for label, desc, color in legend_items:
+        draw.ellipse([ix, iy + 4, ix + 12, iy + 16], fill=color)
+        draw.text((ix + 20, iy), label, font=legend_label_font, fill=INK)
+        lw = draw.textlength(label, font=legend_label_font)
+        draw.text((ix + 20 + lw + 8, iy), desc, font=legend_range_font, fill=MUTED)
+        iy += 26
 
     # Box 2: Total response time, all teams
     ix2, iy2 = bx2 + ipad, y + ipad
@@ -185,6 +189,10 @@ def render_overview_image(data: dict) -> bytes:
     iy2 += 20
     formula_text = f"100 × [{round(data['planned_total_min'])} min ÷ {round(data['actual_total_min'])} min] = {data['preparedness']}"
     draw.text((ix2, iy2), formula_text, font=font(True, 15), fill=INK)
+    raw_pct = round(100 * data["planned_total_min"] / data["actual_total_min"]) if data["actual_total_min"] else 0
+    if raw_pct > 100:
+        iy2 += 22
+        draw.text((ix2, iy2), f"Score can't go above 100, so {raw_pct} is capped down to 100.", font=font(False, 13), fill=MUTED)
 
     y += box_h + gap
 
