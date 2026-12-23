@@ -328,6 +328,10 @@ def render_team_breakdown_image(data: dict) -> bytes:
     faster_tw = draw.textlength("FASTER", font=label_font)
     draw.text((col_bar_x, y), "FASTER", font=label_font, fill=TEAL)
     draw.text((width - pad - draw.textlength("SLOWER", font=label_font), y), "SLOWER", font=label_font, fill=_ACTUAL_RED)
+    center_x = col_bar_x + bar_w_max // 2
+    on_plan_font = font(False, 12)
+    on_plan_text = "on plan"
+    draw.text((center_x - draw.textlength(on_plan_text, font=on_plan_font) / 2, y + 1), on_plan_text, font=on_plan_font, fill=MUTED)
     y += 26
 
     max_abs_dev = max((abs(r["deviation_min"]) for r in rows), default=1) or 1
@@ -355,7 +359,6 @@ def render_team_breakdown_image(data: dict) -> bytes:
         draw.text((col_dev_x, mid_y), dev_text, font=font(True, 18), fill=dev_color)
         draw.text((col_dev_x, mid_y + 20), f"{'+' if r['deviation_pct'] >= 0 else ''}{r['deviation_pct']}%", font=font(False, 13), fill=MUTED)
 
-        center_x = col_bar_x + bar_w_max // 2
         half_w = bar_w_max // 2
         bar_w = half_w * abs(dev) / max_abs_dev
         bar_color = _ACTUAL_RED if dev > 0 else TEAL
