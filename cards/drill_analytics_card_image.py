@@ -318,8 +318,8 @@ def render_team_breakdown_image(data: dict) -> bytes:
     draw.text((col_actual_x, y), "ACTUAL", font=label_font, fill=MUTED)
     draw.text((col_dev_x, y), "DEVIATION", font=label_font, fill=MUTED)
     faster_tw = draw.textlength("FASTER", font=label_font)
-    draw.text((col_bar_x, y), "FASTER", font=label_font, fill=MUTED)
-    draw.text((width - pad - draw.textlength("SLOWER", font=label_font), y), "SLOWER", font=label_font, fill=MUTED)
+    draw.text((col_bar_x, y), "FASTER", font=label_font, fill=TEAL)
+    draw.text((width - pad - draw.textlength("SLOWER", font=label_font), y), "SLOWER", font=label_font, fill=_ACTUAL_RED)
     y += 26
 
     max_abs_dev = max((abs(r["deviation_min"]) for r in rows), default=1) or 1
