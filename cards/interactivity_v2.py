@@ -211,39 +211,6 @@ def _redraw_teams(response_url: str, bot_token: str, state: dict, slack_team_id:
     )
     if slack_team_id and channel_id and message_ts:
         persistence_v2.save_teams_card_location(slack_team_id, channel_id, message_ts)
-    if slack_team_id:
-        _maybe_notify_teams_fully_staffed(slack_team_id, state, bot_token)
-
-
-def _maybe_notify_teams_fully_staffed(slack_team_id: str, state: dict, bot_token: str) -> None:
-    """
-    One-time DM to the admin the moment every Mandatory-tier team
-    becomes fully staffed (sir's call): they shouldn't be left on the
-    Teams tab wondering what's next -- tell them there's nothing more
-    to do until a drill starts. Resets if staffing later drops below
-    complete (e.g. someone removed), so they'd be notified again once
-    it's back to fully staffed.
-    """
-    from workspaces.models import Workspace
-
-    teams = state.get("teams", {})
-    staffed = sum(
-        1 for tid in teams_v2_data.MANDATORY_TEAM_IDS
-        if teams_v2_data._team_is_staffed(tid, teams.get(tid, []))
-    )
-    total = len(teams_v2_data.MANDATORY_TEAM_IDS)
-    fully_staffed = total > 0 and staffed == total
-
-    ws = Workspace.objects(team_id=slack_team_id).first()
-    if not ws:
-        return
-
-    if fully_staffed and not ws.teams_staffed_notified:
-        ws.update(set__teams_staffed_notified=True)
-        if ws.installed_by_slack_user_id:
-            admin_notify_v2.send_teams_fully_staffed_dm(slack_team_id, ws.installed_by_slack_user_id, bot_token)
-    elif not fully_staffed and ws.teams_staffed_notified:
-        ws.update(set__teams_staffed_notified=False)
 
 
 def handle_block_action_v2(payload: dict) -> None:

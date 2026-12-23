@@ -44,14 +44,6 @@ class Workspace(me.Document):
     # calls only let one through.
     onboarding_completed = me.BooleanField(default=False)
 
-    # Flips True the moment every Mandatory-tier team becomes fully
-    # staffed, so the admin gets a one-time "you're all set, we'll
-    # notify you when the drill starts" DM instead of being left on a
-    # screen with nothing left to click (sir's call). Reset to False if
-    # staffing later drops below complete again (e.g. someone removed),
-    # so the admin gets notified again once it's back to fully staffed.
-    teams_staffed_notified = me.BooleanField(default=False)
-
     # Paywall (sir's call, confirmed): a brand-new workspace no longer
     # gets the real Command Center for free -- it gets a locked
     # #testmyplan-pricing channel with pricing instead (see
