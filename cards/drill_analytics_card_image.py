@@ -115,7 +115,7 @@ def render_overview_image(data: dict) -> bytes:
     bucket_w = bucket_tw + 24
     draw.rounded_rectangle([bx1 + col_w - ipad - bucket_w, iy - 2, bx1 + col_w - ipad, iy - 2 + 24], radius=12, fill=(250, 233, 210))
     draw.text((bx1 + col_w - ipad - bucket_w + 12, iy + 2), bucket_text, font=bucket_font, fill=(184, 120, 40))
-    iy += 30
+    iy += 30 + 40  # extra breathing room so the shorter box isn't top-heavy next to box 2
 
     score_font = font(True, 48)
     denom_font = font(True, 22)
