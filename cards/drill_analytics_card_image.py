@@ -48,7 +48,7 @@ def render_overview_image(data: dict) -> bytes:
     header_h = 56
     gap = 20
     meta_h = 24
-    box_h = 240
+    box_h = 266
     tile_h = 90
     phase_row_h = 56
     footer_h = 10
@@ -178,7 +178,7 @@ def render_overview_image(data: dict) -> bytes:
     iy2 += 12
     draw.text((ix2, iy2), "Preparedness = 100 × planned ÷ actual total response time", font=font(False, 14), fill=MUTED)
     iy2 += 20
-    formula_text = f"100 × {round(data['planned_total_min'])} min ÷ {round(data['actual_total_min'])} min = {data['preparedness']}"
+    formula_text = f"100 × [{round(data['planned_total_min'])} min ÷ {round(data['actual_total_min'])} min] = {data['preparedness']}"
     draw.text((ix2, iy2), formula_text, font=font(True, 15), fill=INK)
 
     y += box_h + gap
