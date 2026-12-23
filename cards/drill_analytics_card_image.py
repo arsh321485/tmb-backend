@@ -347,9 +347,15 @@ def render_team_breakdown_image(data: dict) -> bytes:
         draw.text((col_dev_x, mid_y), dev_text, font=font(True, 18), fill=dev_color)
         draw.text((col_dev_x, mid_y + 20), f"{'+' if r['deviation_pct'] >= 0 else ''}{r['deviation_pct']}%", font=font(False, 13), fill=MUTED)
 
-        bar_w = bar_w_max * abs(dev) / max_abs_dev
+        center_x = col_bar_x + bar_w_max // 2
+        half_w = bar_w_max // 2
+        bar_w = half_w * abs(dev) / max_abs_dev
         bar_color = _ACTUAL_RED if dev > 0 else TEAL
-        draw.rounded_rectangle([col_bar_x, mid_y + 4, col_bar_x + max(2, bar_w), mid_y + 16], radius=4, fill=bar_color)
+        draw.line([(center_x, mid_y), (center_x, mid_y + 20)], fill=CARD_BORDER, width=1)
+        if dev > 0:
+            draw.rounded_rectangle([center_x, mid_y + 4, center_x + max(2, bar_w), mid_y + 16], radius=4, fill=bar_color)
+        else:
+            draw.rounded_rectangle([center_x - max(2, bar_w), mid_y + 4, center_x, mid_y + 16], radius=4, fill=bar_color)
 
         y += row_h
 
