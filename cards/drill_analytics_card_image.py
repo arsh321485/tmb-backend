@@ -19,7 +19,7 @@ from .card_image_common import (
     draw_footer_bar, font, wrap,
 )
 
-_TEMPLATE_VERSION = "v5"
+_TEMPLATE_VERSION = "v6"
 
 _BAR_TRACK = (230, 227, 221)
 _ACTUAL_RED = (190, 40, 50)
@@ -162,21 +162,27 @@ def render_overview_image(data: dict) -> bytes:
     iy2 += 30
 
     row_bar_w = col_w - ipad * 2 - 110
-    planned_frac = min(1.0, data["planned_total_min"] / data["actual_total_min"]) if data["actual_total_min"] else 0
+    max_min = max(data["planned_total_min"], data["actual_total_min"], 1)
+    planned_w = row_bar_w * data["planned_total_min"] / max_min
+    actual_w = row_bar_w * data["actual_total_min"] / max_min
     draw.text((ix2, iy2 + 4), "Planned", font=font(False, 15), fill=MUTED)
-    draw.rounded_rectangle([ix2 + 70, iy2 + 4, ix2 + 70 + row_bar_w * planned_frac, iy2 + 16], radius=5, fill=_PLANNED_GRAY)
+    draw.rounded_rectangle([ix2 + 70, iy2 + 4, ix2 + 70 + max(2, planned_w), iy2 + 16], radius=5, fill=_PLANNED_GRAY)
     draw.text((bx2 + col_w - ipad - 70, iy2), _fmt_minutes(data["planned_total_min"]), font=font(True, 15), fill=INK)
     iy2 += 28
     draw.text((ix2, iy2 + 4), "Actual", font=font(False, 15), fill=MUTED)
-    draw.rounded_rectangle([ix2 + 70, iy2 + 4, ix2 + 70 + row_bar_w, iy2 + 16], radius=5, fill=_ACTUAL_RED)
+    draw.rounded_rectangle([ix2 + 70, iy2 + 4, ix2 + 70 + max(2, actual_w), iy2 + 16], radius=5, fill=_ACTUAL_RED)
     draw.text((bx2 + col_w - ipad - 70, iy2), _fmt_minutes(data["actual_total_min"]), font=font(True, 15), fill=INK)
     iy2 += 34
 
     draw.line([(ix2, iy2), (bx2 + col_w - ipad, iy2)], fill=CARD_BORDER, width=1)
     iy2 += 12
-    draw.text((ix2, iy2), "Preparedness = planned ÷ actual total response time", font=font(False, 14), fill=MUTED)
+    draw.text((ix2, iy2), "Preparedness = 100 × planned ÷ actual total response time", font=font(False, 14), fill=MUTED)
     iy2 += 20
-    draw.text((ix2, iy2), f"{round(data['planned_total_min'])} min ÷ {round(data['actual_total_min'])} min = {data['preparedness']}", font=font(True, 15), fill=INK)
+    raw_pct = round(100 * data["planned_total_min"] / data["actual_total_min"]) if data["actual_total_min"] else 0
+    formula_text = f"100 × {round(data['planned_total_min'])} min ÷ {round(data['actual_total_min'])} min = {raw_pct}"
+    if raw_pct > 100:
+        formula_text += f" (capped at {data['preparedness']})"
+    draw.text((ix2, iy2), formula_text, font=font(True, 15), fill=INK)
 
     y += box_h + gap
 
