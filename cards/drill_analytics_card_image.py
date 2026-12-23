@@ -265,6 +265,9 @@ def render_team_breakdown_image(data: dict) -> bytes:
     subtitle_font = font(False, 22)
     subtitle = "Total response time by team against plan, ranked by deviation."
     subtitle_lines = wrap(measure_draw, subtitle, subtitle_font, width - pad * 2)
+    caption_font = font(False, 15)
+    caption = "The center line is 0 (exactly on plan). Bars grow out from it — further out means a bigger gap from plan."
+    caption_lines = wrap(measure_draw, caption, caption_font, width - pad * 2)
 
     rows = data["rows"] + [{
         "name": "All teams", "actions_done": data["total_done"], "actions_total": data["total_actions"],
@@ -276,7 +279,7 @@ def render_team_breakdown_image(data: dict) -> bytes:
     has_insights = data.get("bottleneck") or data.get("spof")
 
     height = (
-        pad + header_h + title_h + len(subtitle_lines) * 30 + gap + 26
+        pad + header_h + title_h + len(subtitle_lines) * 30 + len(caption_lines) * 20 + gap + 26
         + len(rows) * row_h + 12 + gap + (insight_h if has_insights else 0) + pad + footer_h
     )
 
@@ -309,6 +312,9 @@ def render_team_breakdown_image(data: dict) -> bytes:
     for line in subtitle_lines:
         draw.text((pad, y), line, font=subtitle_font, fill=MUTED)
         y += 30
+    for line in caption_lines:
+        draw.text((pad, y), line, font=caption_font, fill=MUTED)
+        y += 20
     y += gap
 
     col_team_x = pad
