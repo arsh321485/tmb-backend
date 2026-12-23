@@ -215,18 +215,18 @@ def render_overview_image(data: dict) -> bytes:
         draw.text((legend_x2 + 20, y), "Actual", font=font(False, 13), fill=MUTED)
         y += 26
 
-        max_min = max((p["actual_min"] for p in phases), default=1) or 1
+        max_min = max((max(p["planned_min"], p["actual_min"]) for p in phases), default=1) or 1
         bar_x = pad + 180
-        bar_max_w = width - pad - bar_x - 140
+        bar_max_w = width - pad - bar_x - 160
         for p in phases:
             draw.text((pad, y + 6), p["phase"], font=font(True, 20), fill=INK)
             planned_w = bar_max_w * p["planned_min"] / max_min
             actual_w = bar_max_w * p["actual_min"] / max_min
-            draw.rounded_rectangle([bar_x, y, bar_x + planned_w, y + 10], radius=4, fill=_PLANNED_GRAY)
-            draw.rounded_rectangle([bar_x, y + 14, bar_x + actual_w, y + 26], radius=4, fill=_ACTUAL_RED)
+            draw.rounded_rectangle([bar_x, y, bar_x + max(2, planned_w), y + 10], radius=4, fill=_PLANNED_GRAY)
+            draw.rounded_rectangle([bar_x, y + 14, bar_x + max(2, actual_w), y + 26], radius=4, fill=_ACTUAL_RED)
             delta_p = p["actual_min"] - p["planned_min"]
             value_text = f"{_fmt_minutes(p['actual_min'])}  {_fmt_delta(delta_p)}"
-            draw.text((width - pad - 130, y + 6), value_text, font=font(True, 16), fill=INK)
+            draw.text((width - pad - 150, y + 6), value_text, font=font(True, 16), fill=INK)
             y += phase_row_h
 
     draw_footer_bar(draw, width, height, footer_h)
