@@ -42,3 +42,28 @@ def send_admin_assigned_dm(team_id: str, module_id: str, target_slack_user_id: s
         _call("chat.postMessage", bot_token, channel=dm_channel_id, text=text)
     except SlackApiError:
         logger.exception("Failed to DM %s about %s admin assignment for team %s", target_slack_user_id, module_id, team_id)
+
+
+def send_teams_fully_staffed_dm(team_id: str, installer_slack_user_id: str, bot_token: str) -> None:
+    """
+    Sent once, the moment every Mandatory-tier team becomes fully
+    staffed -- so the admin isn't left on the Teams tab with nothing
+    left to click. Nothing more for them to do until a drill actually
+    starts; they'll get pinged again at that point (see
+    cards/interactivity_v2.py's trigger flow).
+    """
+    if not (team_id and installer_slack_user_id and bot_token):
+        return
+
+    try:
+        opened = _call("conversations.open", bot_token, users=installer_slack_user_id)
+        dm_channel_id = opened["channel"]["id"]
+
+        text = (
+            ":white_check_mark: *Your teams are fully staffed.*\n"
+            "Nothing more to do right now — we'll let you know the moment a drill "
+            "starts, so no need to keep checking back."
+        )
+        _call("chat.postMessage", bot_token, channel=dm_channel_id, text=text)
+    except SlackApiError:
+        logger.exception("Failed to DM %s that teams are fully staffed for team %s", installer_slack_user_id, team_id)
