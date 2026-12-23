@@ -562,6 +562,12 @@ def build_drill_overview_card(run: AIExerciseRun) -> dict:
                     "value": str(run.id),
                     "style": "primary",
                 },
+                {
+                    "type": "button",
+                    "text": {"type": "plain_text", "text": "Answers", "emoji": True},
+                    "action_id": "v2_ai_drill_answers",
+                    "value": str(run.id),
+                },
             ],
         }
     )
@@ -608,10 +614,74 @@ def build_drill_team_breakdown_card(run: AIExerciseRun) -> dict:
                         "action_id": "v2_ai_drill_overview",
                         "value": str(run.id),
                     },
+                    {
+                        "type": "button",
+                        "text": {"type": "plain_text", "text": "Answers", "emoji": True},
+                        "action_id": "v2_ai_drill_answers",
+                        "value": str(run.id),
+                    },
                 ],
             },
         ]
     }
+
+
+def build_drill_answers_card(run: AIExerciseRun, bot_token: str) -> dict:
+    """Drill Analytics · Answers -- admin-only plain question/answer
+    log: every real decision question asked this run, and exactly
+    what each assigned person picked. Deliberately shows no Best/
+    Partial/Poor rating or score -- sir's call: that stays admin-eyes-
+    only data in the database and users never see it, but this
+    particular screen is just the factual record of who answered
+    what, not a grading screen."""
+    from . import drill_analytics
+    from .slack_members_v2 import get_workspace_people
+
+    items = drill_analytics.compute_answers_breakdown(run)
+    people = get_workspace_people(bot_token) if bot_token else []
+    name_by_id = {p["i"]: p["n"] for p in people}
+
+    blocks = [
+        {"type": "header", "text": {"type": "plain_text", "text": "Drill Analytics · Answers", "emoji": True}},
+        {"type": "context", "elements": [{"type": "mrkdwn", "text": "Every question asked this drill, and exactly what each person picked."}]},
+    ]
+
+    if not items:
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "_No decision questions in this drill yet._"}})
+
+    for item in items:
+        blocks.append({"type": "divider"})
+        q_label = f"Q{item['seq']}" if item["seq"] else "Q"
+        q_text = f"*{q_label}. {item['question']}*" if item["question"] else f"*{q_label}*"
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": q_text}})
+
+        if not item["answers"]:
+            blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "_Not sent to anyone yet._"}})
+        else:
+            lines = []
+            for a in item["answers"]:
+                name = name_by_id.get(a["slack_user_id"], a["slack_user_id"])
+                if a["responded"]:
+                    lines.append(f"• *{name}*: {a['option_text']}")
+                else:
+                    lines.append(f"• *{name}*: _No response yet_")
+            blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "\n".join(lines)}})
+
+    blocks.append({"type": "divider"})
+    blocks.append(
+        {
+            "type": "actions",
+            "elements": [
+                {
+                    "type": "button",
+                    "text": {"type": "plain_text", "text": "← Overview", "emoji": True},
+                    "action_id": "v2_ai_drill_overview",
+                    "value": str(run.id),
+                },
+            ],
+        }
+    )
+    return {"blocks": blocks}
 
 
 def _send_inject_dm(

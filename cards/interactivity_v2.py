@@ -1902,6 +1902,16 @@ def handle_block_action_v2(payload: dict) -> None:
         _replace_message(response_url, with_nav_bar_v2(ai_drill_v2.build_drill_team_breakdown_card(run), "trigger"), bot_token=bot_token, channel_id=top_channel_id, message_ts=top_message_ts)
         return
 
+    if action_id == "v2_ai_drill_answers":
+        from . import ai_drill_v2
+        from .models_v2 import AIExerciseRun
+
+        run = AIExerciseRun.objects(id=action.get("value", "")).first()
+        if not run:
+            return
+        _replace_message(response_url, with_nav_bar_v2(ai_drill_v2.build_drill_answers_card(run, bot_token), "trigger"), bot_token=bot_token, channel_id=top_channel_id, message_ts=top_message_ts)
+        return
+
 
     if action_id == "v2_home_drill_detail":
         from . import ai_drill_v2

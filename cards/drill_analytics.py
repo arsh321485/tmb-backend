@@ -190,3 +190,39 @@ def compute_team_breakdown(run) -> dict:
         "bottleneck": bottleneck,
         "spof": spof,
     }
+
+
+def compute_answers_breakdown(run) -> list[dict]:
+    """Drill Analytics · Answers -- every real decision question asked
+    this run, and exactly what each assigned person chose (or that
+    they haven't responded yet). Deliberately carries no score/rating
+    here -- per sir's call, Best/Partial/Poor stays admin-eyes-only
+    and lives on this same screen's caller, not in this plain
+    question/answer log itself."""
+    scenario = run.scenario
+    responses = list(AIDecisionResponse.objects(run=run))
+    by_inject: dict = {}
+    for r in responses:
+        by_inject.setdefault(r.inject_id, []).append(r)
+
+    items = []
+    for inj in scenario.injects:
+        if inj.get("type") != "Main" or not inj.get("decision_question"):
+            continue
+        option_text_by_letter = {o.get("option"): o.get("option_text", "") for o in inj.get("options", [])}
+        answers = [
+            {
+                "slack_user_id": r.assigned_slack_user_id,
+                "option_text": option_text_by_letter.get(r.chosen_option, "") if r.chosen_option else "",
+                "responded": bool(r.responded_at),
+            }
+            for r in by_inject.get(inj.get("inject_id", ""), [])
+        ]
+        items.append({
+            "seq": inj.get("seq", 0),
+            "question": inj.get("decision_question", ""),
+            "title": inj.get("title", ""),
+            "answers": answers,
+        })
+    items.sort(key=lambda i: i["seq"])
+    return items
