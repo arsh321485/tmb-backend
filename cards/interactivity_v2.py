@@ -1154,6 +1154,24 @@ def handle_block_action_v2(payload: dict) -> None:
             json={"channel": dm_channel_id, "ts": message_ts, **card},
             timeout=10,
         )
+
+        if action_id == "v2_role_ack_confirm":
+            # Their own work is done the moment THEY acknowledge --
+            # doesn't wait on the admin finishing staffing everyone
+            # else. Sir's call: don't leave them wondering what
+            # happens next while the admin is still busy elsewhere.
+            try:
+                requests.post(
+                    "https://slack.com/api/chat.postMessage",
+                    headers={"Authorization": f"Bearer {bot_token}"},
+                    json={
+                        "channel": dm_channel_id,
+                        "text": ":white_check_mark: You're all set — we'll notify you the moment a drill starts. Nothing else to do right now.",
+                    },
+                    timeout=10,
+                )
+            except Exception:
+                logger.exception("Failed to send post-acknowledge 'we'll notify you' DM to %s", current_user_id)
         return
 
     if action_id == "v2_team_role_remove":
