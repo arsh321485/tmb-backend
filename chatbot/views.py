@@ -26,12 +26,24 @@ from django.views.decorators.http import require_GET, require_POST
 from cards.slack_client import SlackApiError, _call
 from commands.slack_signature import SlackSignatureError, verify_slack_signature
 from home_tab.models import ProcessedSlackEvent
-from plans.nvidia_client import generate
+from plans.nvidia_client import generate as _nvidia_generate
+from plans.openai_client import generate as _openai_generate
 from workspaces.models import Workspace, get_bot_token
 
 from .models import ChatbotInstall, get_chatbot_bot_token, get_or_create_state
 
 logger = logging.getLogger(__name__)
+
+
+def generate(prompt: str, *, system: str = "", max_tokens: int = 4096, temperature: float = 0.6) -> str | None:
+    """OpenAI primary, NVIDIA the one secondary backup (sir's call,
+    same discipline as plans/scenario_generator.py and friends) --
+    this chatbot had no fallback at all before, NVIDIA-only."""
+    text = _openai_generate(prompt, system=system, max_tokens=max_tokens, temperature=temperature)
+    if text is None:
+        logger.warning("OpenAI chatbot generation failed -- falling back to NVIDIA")
+        text = _nvidia_generate(prompt, system=system, max_tokens=max_tokens, temperature=temperature)
+    return text
 
 SLACK_AUTHORIZE_URL = "https://slack.com/oauth/v2/authorize"
 SLACK_TOKEN_URL = "https://slack.com/api/oauth.v2.access"

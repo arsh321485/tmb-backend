@@ -22,7 +22,7 @@ import json
 import logging
 import re
 
-from .nvidia_client import generate
+from .openai_client import generate
 
 logger = logging.getLogger(__name__)
 
@@ -387,10 +387,10 @@ def _try_generate(prompt: str) -> dict | None:
     result = _parse_json_response(raw) if raw is not None else None
 
     if result is None:
-        logger.warning("NVIDIA scenario generation failed or returned unparseable data -- falling back to OpenAI")
-        from .openai_client import generate as openai_generate
+        logger.warning("OpenAI scenario generation failed or returned unparseable data -- falling back to NVIDIA")
+        from .nvidia_client import generate as nvidia_generate
 
-        raw = openai_generate(prompt, system=_SYSTEM_PROMPT)
+        raw = nvidia_generate(prompt, system=_SYSTEM_PROMPT, max_tokens=8192, temperature=0.4)
         result = _parse_json_response(raw) if raw is not None else None
 
     return result

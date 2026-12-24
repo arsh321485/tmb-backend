@@ -11,7 +11,7 @@ same caution as plans/scenario_generator.py (Agent 2): it does not
 touch the live screen itself, that's a separate wiring step once sir
 has seen real output.
 
-Same NVIDIA-first, Gemini-fallback discipline as scenario_generator.py.
+Same OpenAI-first, NVIDIA-fallback discipline as scenario_generator.py.
 Falls back to None if there's no org profile to generate from, or both
 AI calls fail -- never invents a profile with placeholder data.
 """
@@ -20,7 +20,7 @@ import json
 import logging
 import re
 
-from .nvidia_client import generate
+from .openai_client import generate
 
 logger = logging.getLogger(__name__)
 
@@ -131,15 +131,15 @@ def generate_threat_profile(team_id: str) -> list[dict] | None:
     threats = _parse_json_response(raw, allowed_modules=modules) if raw is not None else None
 
     if threats is None:
-        # NVIDIA is primary, OpenAI is the one backup (sir's call --
+        # OpenAI is primary, NVIDIA is the one backup (sir's call --
         # Gemini dropped from this chain; its free-tier rate limit kept
         # firing during real testing and NVIDIA timing out the same time
         # as a Gemini rate-limit was the actual double-failure seen live,
         # so it added latency without adding real reliability).
-        logger.warning("NVIDIA threat-profile generation failed or returned unparseable data -- falling back to OpenAI")
-        from .openai_client import generate as openai_generate
+        logger.warning("OpenAI threat-profile generation failed or returned unparseable data -- falling back to NVIDIA")
+        from .nvidia_client import generate as nvidia_generate
 
-        raw = openai_generate(prompt, system=_SYSTEM_PROMPT)
+        raw = nvidia_generate(prompt, system=_SYSTEM_PROMPT, max_tokens=4096, temperature=0.4)
         threats = _parse_json_response(raw, allowed_modules=modules) if raw is not None else None
 
     return threats

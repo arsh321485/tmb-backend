@@ -15,7 +15,7 @@ import json
 import logging
 import re
 
-from .nvidia_client import generate
+from .openai_client import generate
 
 logger = logging.getLogger(__name__)
 
@@ -69,12 +69,12 @@ def narrate_drill(overview: dict, rto_hits: list[dict]) -> str | None:
 
     text = generate(prompt, system=_SYSTEM_PROMPT, max_tokens=300, temperature=0.4)
     if text is None:
-        # NVIDIA is primary, OpenAI is the one backup (sir's call --
+        # OpenAI is primary, NVIDIA is the one backup (sir's call --
         # Gemini dropped from this chain; see threat_profile_generator.py).
-        logger.warning("NVIDIA drill-narration failed -- falling back to OpenAI")
-        from .openai_client import generate as openai_generate
+        logger.warning("OpenAI drill-narration failed -- falling back to NVIDIA")
+        from .nvidia_client import generate as nvidia_generate
 
-        text = openai_generate(prompt, system=_SYSTEM_PROMPT)
+        text = nvidia_generate(prompt, system=_SYSTEM_PROMPT, max_tokens=300, temperature=0.4)
 
     return _unwrap(text)
 

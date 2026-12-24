@@ -29,7 +29,7 @@ import json
 import logging
 import re
 
-from .nvidia_client import generate
+from .openai_client import generate
 
 logger = logging.getLogger(__name__)
 
@@ -87,12 +87,12 @@ def generate_threat_map(label: str, module: str, why: str, team_id: str = "") ->
     incidents = _parse_json_response(raw) if raw is not None else None
 
     if incidents is None:
-        # NVIDIA is primary, OpenAI is the one backup (sir's call --
+        # OpenAI is primary, NVIDIA is the one backup (sir's call --
         # Gemini dropped from this chain; see threat_profile_generator.py).
-        logger.warning("NVIDIA threat-map generation failed or returned unparseable data for %r -- falling back to OpenAI", label)
-        from .openai_client import generate as openai_generate
+        logger.warning("OpenAI threat-map generation failed or returned unparseable data for %r -- falling back to NVIDIA", label)
+        from .nvidia_client import generate as nvidia_generate
 
-        raw = openai_generate(prompt, system=_SYSTEM_PROMPT)
+        raw = nvidia_generate(prompt, system=_SYSTEM_PROMPT, max_tokens=2048, temperature=0.4)
         incidents = _parse_json_response(raw) if raw is not None else None
 
     return incidents
