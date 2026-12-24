@@ -408,14 +408,15 @@ def _log_user_in(request, user: User):
 
 def _slack_app_redirect_url(team_id: str) -> str:
     """
-    Opens the Slack app itself (desktop client if installed, else
-    slack.com in-browser) for this specific workspace, straight past the
-    Slack post-install screen. Falls back to team.slack.com (still Slack,
-    just not deep-linked to the app) if SLACK_APP_ID isn't configured.
+    Opens this specific workspace straight in Slack's web client, no
+    bounce/spinner screen in between. Deliberately NOT slack.com/
+    app_redirect -- that's Slack's own "detect desktop app, else fall
+    back" handoff page, and it always shows a transient "Redirecting
+    to..." screen first (sir's call: that screen should never show,
+    go straight in instead), at the cost of no longer attempting to
+    auto-launch the desktop app even if it's installed.
     """
-    if settings.SLACK_APP_ID:
-        return f"https://slack.com/app_redirect?app={settings.SLACK_APP_ID}&team={team_id}"
-    return "https://slack.com/"
+    return f"https://app.slack.com/client/{team_id}"
 
 
 def _redirect_to_frontend(error: str | None = None):
