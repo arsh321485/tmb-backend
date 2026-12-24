@@ -157,16 +157,20 @@ def chatbot_callback(request):
 
 
 def _slack_app_redirect(team_id: str, channel_id: str = ""):
-    if settings.SLACK_APP_ID:
-        url = f"https://slack.com/app_redirect?app={settings.SLACK_APP_ID}&team={team_id}"
-        if channel_id:
-            url += f"&channel={channel_id}"
-        return HttpResponseRedirect(url)
-    if settings.SLACK_CHATBOT_APP_ID:
-        return HttpResponseRedirect(
-            f"https://slack.com/app_redirect?app={settings.SLACK_CHATBOT_APP_ID}&team={team_id}"
-        )
-    return HttpResponseRedirect("https://slack.com/")
+    """
+    Opens this workspace (and, if known, this exact channel) straight in
+    Slack's web client -- no bounce/spinner screen in between. Deliberately
+    NOT slack.com/app_redirect -- that's Slack's own "detect desktop app,
+    else fall back" handoff page, and it always shows a transient
+    "Redirecting to..." screen first (sir's call: that screen should
+    never show, go straight in instead), at the cost of no longer
+    attempting to auto-launch the desktop app even if it's installed.
+    Same fix as accounts/views.py::_slack_app_redirect_url.
+    """
+    url = f"https://app.slack.com/client/{team_id}"
+    if channel_id:
+        url += f"/{channel_id}"
+    return HttpResponseRedirect(url)
 
 
 def _redirect_to_frontend(error: str | None = None):
