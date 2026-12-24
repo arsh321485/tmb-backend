@@ -1,10 +1,13 @@
 """
 Renders the Scenario Review screen's read-only content as one real
-PNG -- the breadcrumb, the Approved pill, the "Decision cards"
-title, and every inject in the active phase (title, who
-it's sent to, the message, the decision question, and its three
-options with their Best/Partial/Poor rating badges). Same
-template-code approach as the other cards.
+PNG -- the chain header (Threat / Incident / Cause, one per column),
+the Approved pill, the "Decision cards" title, and every inject in the
+active phase as its own bordered card: a big sequence number, the
+title and owner on top, then INJECT and DECISION underneath with every
+option's full text and its Best/Partial/Poor score badge (best
+highlighted). Matches sir's "decision-cards.html" redesign (light
+cards, red left accent, teal "best" highlight) -- same template-code
+approach as the other cards.
 
 Nothing on this screen is a per-item click target BEFORE a scenario
 goes live -- this is the exercise lead reviewing the AI's draft output,
@@ -32,15 +35,21 @@ from .card_image_common import (
 
 # Bump whenever render_scenario_review_image's drawing changes -- see
 # get_scenario_review_image_url's cache-key comment below.
-_TEMPLATE_VERSION = "v13"
+_TEMPLATE_VERSION = "v14"
 
+_RED_DEEP = (178, 17, 26)
+_SURFACE_2 = (244, 241, 240)
+_LINE_STRONG = (214, 210, 209)
+_AMBER = (168, 90, 18)
 _APPROVED_BG = (223, 241, 238)
 _APPROVED_FG = TEAL
 
+# (badge background, badge foreground) per rating, matching the
+# redesign's .s-best / .s-partial / .s-poor exactly.
 _RATING_COLORS = {
     "best": (TEAL, (255, 255, 255)),
-    "partial": ((230, 180, 120), (255, 255, 255)),
-    "poor": ((180, 178, 172), (255, 255, 255)),
+    "partial": (_AMBER, (255, 255, 255)),
+    "poor": (CARD_BG, MUTED),
 }
 
 
@@ -58,202 +67,201 @@ def render_scenario_review_image(
 ) -> bytes:
     """
     breadcrumb_parts: [(label, value), ...] e.g. [("Threat", "SaaS API
-    Misconfiguration/Exposure"), ("Incident", "..."), ("Cause", "...")].
-    injects: [{"seq", "title", "phase", "role", "team_label", "message",
-    "decision_question", "options": [{"rating","score","option_text"}]}].
+    Misconfiguration/Exposure"), ("Incident", "..."), ("Cause", "...")] --
+    drawn as the "chain" header: one column per part, not a single
+    wrapped breadcrumb line. injects: [{"seq", "title", "phase", "role",
+    "team_label", "message", "decision_question",
+    "options": [{"rating","score","option_text"}]}].
     """
     width = 1200
-    pad = 56
-    gap = 24
+    pad = 28
+    gap = 20
     footer_h = 10
 
     measure_img = Image.new("RGB", (10, 10))
     measure_draw = ImageDraw.Draw(measure_img)
-    # Confirmed live: this used to be a regular-weight font, which read
-    # as noticeably lighter than the Threat segment whenever Slack
-    # happened to render that particular value's glyphs heavier (long
-    # caps-heavy words look bolder at the same weight) -- every
-    # breadcrumb value is bold now so Threat/Incident/Cause always look
-    # like the same kind of text, not some lighter than others.
-    # Sir's call: label and value must read as the SAME size/weight,
-    # not a small label next to a big value -- one shared font for both.
-    crumb_font = font(True, 18)
-    crumb_label_font = crumb_font
 
+    label_font = font(True, 12)
+    chain_val_font = font(True, 17)
     title_font = font(True, 44)
+    count_font = font(True, 15)
+    pill_font = font(True, 14)
 
-    # Confirmed live: a long Threat/Incident/Cause combo (e.g.
-    # "Cross-Jurisdictional Data Regulation Violation" + "Scope
-    # Misclassification" + a long Cause) ran past the canvas's fixed
-    # width -- the old single-line draw never wrapped, so "Cause:"'s own
-    # value got silently clipped off the right edge entirely. Wrapped
-    # onto as many lines as it actually needs instead.
-    _sep_text = "  ›  "
-    _sep_w = measure_draw.textlength(_sep_text, font=crumb_font)
-    crumb_max_w = width - pad * 2
-    crumb_lines: list[list[tuple[str, str]]] = []
-    _line: list[tuple[str, str]] = []
-    _line_w = 0.0
-    for label, value in breadcrumb_parts:
-        label_text = f"{label}: " if label else ""
-        label_w = measure_draw.textlength(label_text, font=crumb_label_font) if label_text else 0
-        value_w = measure_draw.textlength(value, font=crumb_font)
-        seg_w = label_w + value_w
-        needs_sep = bool(_line)
-        add_w = (_sep_w if needs_sep else 0) + seg_w
-        if _line and _line_w + add_w > crumb_max_w:
-            crumb_lines.append(_line)
-            _line, _line_w, needs_sep = [], 0.0, False
-        if needs_sep:
-            _line.append(("sep", _sep_text))
-            _line_w += _sep_w
-        if label_text:
-            _line.append(("label", label_text))
-            _line_w += label_w
-        _line.append(("value", value))
-        _line_w += value_w
-    if _line:
-        crumb_lines.append(_line)
+    # ---- chain header: one bordered box, one column per breadcrumb part ----
+    n_cols = max(1, len(breadcrumb_parts))
+    chain_pad_x, chain_pad_y = 20, 16
+    col_w = (width - pad * 2) / n_cols
 
-    crumb_line_h = 28
-    crumb_h = len(crumb_lines) * crumb_line_h
+    def _chain_col_lines(value: str) -> list[str]:
+        return wrap(measure_draw, value, chain_val_font, col_w - chain_pad_x * 2)
 
-    approved_pill_h = 32 if approved else 0
+    chain_cols_lines = [_chain_col_lines(v) for _, v in breadcrumb_parts]
+    chain_val_lines_max = max((len(lines) for lines in chain_cols_lines), default=1)
+    chain_h = chain_pad_y + 16 + 6 + chain_val_lines_max * 22 + chain_pad_y
+
+    # ---- top title row ----
+    title_h = 48
+    count_text = f"{len(injects)} decision{'s' if len(injects) != 1 else ''} · scores shown for facilitators"
+    count_h = 20
 
     row_pad_x, row_pad_y = 24, 20
-    title_font_card = font(True, 22)
-    msg_font = font(False, 19)
-    prompt_font = font(True, 19)
-    opt_font = font(False, 18)
-    badge_font = font(True, 13)
+    num_font = font(True, 40)
+    card_title_font = font(True, 22)
+    owner_who_font = font(True, 15)
+    owner_team_font = font(True, 13)
+    msg_font = font(False, 17)
+    prompt_font = font(True, 18)
+    opt_font = font(False, 16)
+    badge_font = font(True, 12)
 
-    card_inner_w = width - pad * 2 - row_pad_x * 2
+    inject_col_w = 360
+    decide_col_w = width - pad * 2 - row_pad_x * 2 - inject_col_w - 36
 
     def _inject_height(inj: dict) -> int:
-        title_text = f"{inj.get('seq', '?')}. {inj.get('title', 'Untitled')}"
-        title_lines = wrap(measure_draw, title_text, title_font_card, card_inner_w)
-        msg_lines = wrap(measure_draw, inj.get("message", ""), msg_font, card_inner_w)
-        prompt_lines = wrap(measure_draw, inj.get("decision_question", ""), prompt_font, card_inner_w)
-        h = row_pad_y
-        h += len(title_lines) * 28
-        h += 20  # meta line
-        h += 26  # "INJECT" label
-        h += len(msg_lines) * 26 + 10
-        h += 26  # "DECISION" label
-        h += len(prompt_lines) * 26 + 10
+        title_lines = wrap(measure_draw, inj.get("title", "Untitled"), card_title_font, width - pad * 2 - row_pad_x * 2 - 170)
+        msg_lines = wrap(measure_draw, inj.get("message", ""), msg_font, inject_col_w)
+        q_lines = wrap(measure_draw, inj.get("decision_question", ""), prompt_font, decide_col_w)
+        head_h = row_pad_y + max(len(title_lines) * 26, 44) + 16  # header block + border
+        body_top = 16
+        inject_h = 14 + len(msg_lines) * 24
+        decide_h = 14 + len(q_lines) * 24 + 10
         for opt in inj.get("options", []):
-            opt_lines = wrap(measure_draw, opt.get("option_text", ""), opt_font, card_inner_w - 140)
-            h += max(len(opt_lines), 1) * 24 + 8
-        h += row_pad_y
-        return h
+            opt_lines = wrap(measure_draw, opt.get("option_text", ""), opt_font, decide_col_w - 118)
+            decide_h += max(len(opt_lines), 1) * 21 + 10
+        body_h = body_top + max(inject_h, decide_h)
+        return head_h + body_h + row_pad_y
 
     inject_heights = [_inject_height(inj) for inj in injects]
 
     height = (
-        pad + crumb_h + gap + (approved_pill_h + 12 if approved else 0) + 56 + gap
-        + sum(inject_heights) + gap * max(0, len(injects) - 1) + pad + footer_h
+        pad + title_h + count_h + gap + chain_h + gap
+        + sum(inject_heights) + gap * max(0, len(injects) - 1) + gap + footer_h
     )
 
     img = Image.new("RGB", (width, height), BG)
     draw = ImageDraw.Draw(img)
 
+    # ---- top row: "Decision cards" + count, Approved pill at right ----
     y = pad
-    # Breadcrumb: "Label: Value  >  Label: Value  >  ..." wrapped onto
-    # as many lines as crumb_lines actually needed above.
-    for line in crumb_lines:
-        x = pad
-        for kind, text in line:
-            if kind == "sep":
-                draw.text((x, y), text, font=crumb_font, fill=MUTED)
-                x += draw.textlength(text, font=crumb_font)
-            elif kind == "label":
-                draw.text((x, y), text, font=crumb_label_font, fill=INK)
-                x += draw.textlength(text, font=crumb_label_font)
-            else:
-                draw.text((x, y), text, font=crumb_font, fill=INK)
-                x += draw.textlength(text, font=crumb_font)
-        y += crumb_line_h
-
-    if approved:
-        pill_y = pad  # pinned to the first breadcrumb line, not wherever wrapping left y
-        pill_text = "Approved"
-        pill_font = font(True, 15)
-        pill_tw = draw.textlength(pill_text, font=pill_font)
-        pill_w = pill_tw + 48
-        pill_x0 = width - pad - pill_w
-        draw.rounded_rectangle([pill_x0, pill_y - 4, pill_x0 + pill_w, pill_y - 4 + 28], radius=14, fill=_APPROVED_BG)
-        cx, cy = pill_x0 + 18, pill_y + 10
-        draw.line([(cx - 5, cy), (cx - 1, cy + 4), (cx + 6, cy - 6)], fill=_APPROVED_FG, width=2)
-        draw.text((pill_x0 + 28, pill_y), pill_text, font=pill_font, fill=_APPROVED_FG)
-
-    y += gap
-
-    # Sir's call: every card below is a real decision card (a question +
-    # options to rate), not some separate "phase/inject" thing -- the
-    # old compound title read as if they were different kinds of items.
     prefix = "Decision "
     tx = pad
     draw.text((tx, y), prefix, font=title_font, fill=INK)
     tx += draw.textlength(prefix, font=title_font)
     draw.text((tx, y), "cards", font=title_font, fill=BRAND_RED)
-    y += 56 + gap
+
+    if approved:
+        pill_text = "Approved"
+        pill_tw = draw.textlength(pill_text, font=pill_font)
+        pill_w = pill_tw + 44
+        pill_h = 32
+        pill_x0, pill_y0 = width - pad - pill_w, y + 6
+        draw.rounded_rectangle([pill_x0, pill_y0, pill_x0 + pill_w, pill_y0 + pill_h], radius=pill_h // 2, fill=_APPROVED_BG)
+        ccx, ccy = pill_x0 + 20, pill_y0 + pill_h // 2
+        draw.line([(ccx - 6, ccy), (ccx - 1, ccy + 5), (ccx + 7, ccy - 7)], fill=_APPROVED_FG, width=2)
+        draw.text((pill_x0 + 32, pill_y0 + (pill_h - 14) / 2), pill_text, font=pill_font, fill=_APPROVED_FG)
+
+    y += title_h
+    draw.text((pad, y), count_text, font=count_font, fill=MUTED)
+    y += count_h + gap
+
+    # ---- chain header box ----
+    draw.rounded_rectangle([pad, y, width - pad, y + chain_h], radius=14, fill=CARD_BG, outline=CARD_BORDER, width=2)
+    for i, (label, _value) in enumerate(breadcrumb_parts):
+        col_x = pad + i * col_w
+        if i > 0:
+            draw.line([(col_x, y), (col_x, y + chain_h)], fill=CARD_BORDER, width=1)
+        lx = col_x + chain_pad_x
+        ly = y + chain_pad_y
+        label_fill = _RED_DEEP if i == 0 else MUTED
+        draw.text((lx, ly), (label or "").upper(), font=label_font, fill=label_fill)
+        ly += 16 + 6
+        for line in chain_cols_lines[i]:
+            draw.text((lx, ly), line, font=chain_val_font, fill=INK)
+            ly += 22
+    y += chain_h + gap
 
     for inj, inj_h in zip(injects, inject_heights):
-        draw.rounded_rectangle([pad, y, width - pad, y + inj_h], radius=14, fill=CARD_BG, outline=CARD_BORDER, width=2)
-        cy = y + row_pad_y
+        card_y0 = y
+        draw.rounded_rectangle([pad, card_y0, width - pad, card_y0 + inj_h], radius=14, fill=CARD_BG, outline=CARD_BORDER, width=2)
+        draw.rectangle([pad, card_y0, pad + 4, card_y0 + inj_h], fill=BRAND_RED)
         cx = pad + row_pad_x
+        cy = card_y0 + row_pad_y
 
-        seq_text = f"{inj.get('seq', '?')}. "
-        draw.text((cx, cy), seq_text, font=title_font_card, fill=BRAND_RED)
-        seq_w = draw.textlength(seq_text, font=title_font_card)
-        title_lines = wrap(draw, inj.get("title", "Untitled"), title_font_card, card_inner_w - seq_w)
-        for i, line in enumerate(title_lines):
-            draw.text((cx + (seq_w if i == 0 else 0), cy), line, font=title_font_card, fill=INK)
-            cy += 28
-        cy += 2
+        num_text = f"{int(inj.get('seq', 0)):02d}" if str(inj.get("seq", "")).isdigit() else str(inj.get("seq", "?"))
+        draw.text((cx, cy), num_text, font=num_font, fill=BRAND_RED)
+        num_w = 76
 
-        meta_text = f"To: {inj.get('role', '?')}"
-        if inj.get("team_label"):
-            meta_text += f"  ·  {inj['team_label']}"
-        draw.text((cx, cy), meta_text, font=font(True, 15), fill=INK)
-        cy += 24
+        owner_who = inj.get("role", "?")
+        owner_team = inj.get("team_label", "")
+        who_w = draw.textlength(owner_who, font=owner_who_font)
+        team_w = draw.textlength(owner_team, font=owner_team_font) if owner_team else 0
+        owner_w = max(who_w, team_w) + 10
+        title_w = width - pad * 2 - row_pad_x * 2 - num_w - owner_w - 20
 
-        # Sir's call: name each part plainly -- INJECT is the alert
-        # itself, DECISION is the question it's asking -- instead of
-        # leaving the reader to guess what each block of text is.
-        draw.text((cx, cy), "INJECT", font=prompt_font, fill=INK)
-        cy += 26
-        for line in wrap(draw, inj.get("message", ""), msg_font, card_inner_w):
-            draw.text((cx, cy), line, font=msg_font, fill=INK)
-            cy += 26
-        cy += 8
+        meta_text = f"Decision {inj.get('seq', '?')} of {len(injects)}"
+        draw.text((cx + num_w, cy), meta_text.upper(), font=label_font, fill=MUTED)
+        ty = cy + 20
+        title_lines = wrap(draw, inj.get("title", "Untitled"), card_title_font, title_w)
+        for line in title_lines:
+            draw.text((cx + num_w, ty), line, font=card_title_font, fill=INK)
+            ty += 26
+        head_bottom = max(ty, cy + 44)
 
-        draw.text((cx, cy), "DECISION", font=prompt_font, fill=INK)
-        cy += 26
-        for line in wrap(draw, inj.get("decision_question", ""), prompt_font, card_inner_w):
-            draw.text((cx, cy), line, font=prompt_font, fill=INK)
-            cy += 26
-        cy += 8
+        draw.text((width - pad - row_pad_x - owner_w, cy), "OWNER", font=label_font, fill=MUTED)
+        draw.text((width - pad - row_pad_x - who_w, cy + 20), owner_who, font=owner_who_font, fill=INK)
+        if owner_team:
+            draw.text((width - pad - row_pad_x - team_w, cy + 20 + 20), owner_team, font=owner_team_font, fill=MUTED)
+            head_bottom = max(head_bottom, cy + 20 + 20 + 18)
+
+        line_y = head_bottom + 10
+        draw.line([(cx, line_y), (width - pad - row_pad_x, line_y)], fill=CARD_BORDER, width=1)
+
+        body_y = line_y + 16
+        ix, dx = cx, cx + inject_col_w + 36
+
+        draw.text((ix, body_y), "INJECT", font=label_font, fill=MUTED)
+        iy = body_y + 20
+        for line in wrap(draw, inj.get("message", ""), msg_font, inject_col_w):
+            draw.text((ix, iy), line, font=msg_font, fill=INK)
+            iy += 24
+
+        draw.text((dx, body_y), "DECISION", font=label_font, fill=MUTED)
+        dy = body_y + 20
+        for line in wrap(draw, inj.get("decision_question", ""), prompt_font, decide_col_w):
+            draw.text((dx, dy), line, font=prompt_font, fill=INK)
+            dy += 24
+        dy += 6
 
         for opt in inj.get("options", []):
             rating = opt.get("rating", "")
             score = opt.get("score", "")
             badge_bg, badge_fg = _rating_colors(rating)
+            is_best = "best" in rating.lower() or "good" in rating.lower()
+            opt_lines = wrap(draw, opt.get("option_text", ""), opt_font, decide_col_w - 118)
+            row_h = max(len(opt_lines), 1) * 21 + 10
+
+            if is_best:
+                draw.rounded_rectangle([dx - 8, dy - 4, dx + decide_col_w + 8, dy + row_h + 4], radius=8, fill=_APPROVED_BG)
+
             badge_text = f"{rating.upper()} · {score}"
             badge_tw = draw.textlength(badge_text, font=badge_font)
-            badge_w = badge_tw + 20
-            badge_h = 22
-            draw.rounded_rectangle([cx, cy, cx + badge_w, cy + badge_h], radius=5, fill=badge_bg)
-            draw.text((cx + 10, cy + 4), badge_text, font=badge_font, fill=badge_fg)
+            badge_w = max(badge_tw + 16, 98)
+            badge_h = 20
+            if "poor" in rating.lower() or "bad" in rating.lower():
+                draw.rounded_rectangle([dx, dy, dx + badge_w, dy + badge_h], radius=5, outline=_LINE_STRONG, width=1)
+            else:
+                draw.rounded_rectangle([dx, dy, dx + badge_w, dy + badge_h], radius=5, fill=badge_bg)
+            draw.text((dx + 8, dy + 3), badge_text, font=badge_font, fill=badge_fg)
 
-            opt_lines = wrap(draw, opt.get("option_text", ""), opt_font, card_inner_w - badge_w - 16)
-            oy = cy + 2
+            oy = dy
+            opt_fill = INK if is_best else MUTED
+            opt_font_use = font(True, 16) if is_best else opt_font
             for line in opt_lines or [""]:
-                draw.text((cx + badge_w + 16, oy), line, font=opt_font, fill=INK)
-                oy += 24
-            cy += max(badge_h, len(opt_lines) * 24) + 8
+                draw.text((dx + 110, oy), line, font=opt_font_use, fill=opt_fill)
+                oy += 21
+            dy += row_h + 4
 
-        y += inj_h + gap
+        y = card_y0 + inj_h + gap
 
     draw_footer_bar(draw, width, height, footer_h)
 
