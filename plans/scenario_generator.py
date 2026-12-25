@@ -89,6 +89,38 @@ Return a JSON object shaped exactly like this:
 }}
 """
 
+# Used only as a last-resort, targeted follow-up when the combined
+# retry in generate_scenario still left one or more phases under the
+# real minimum -- asks for ONLY those phases instead of regenerating
+# the whole scenario again, so filling a gap never means throwing away
+# the phases that already came back fine.
+_PHASE_FILL_TEMPLATE = """You previously wrote part of an incident-response drill scenario for this \
+organization, but left the phase(s) below with too few (or no) decisions. Write ONLY the missing \
+phase(s) now -- do not repeat or reference the phases you already covered.
+
+Threat: {threat_label}
+Incident: {incident_name}
+Cause(s): {cause_name}
+Phase(s) you must write now: {phases}
+
+The organization's real response roles (target injects/decisions ONLY at these role \
+names, copied EXACTLY character-for-character from this list -- never invent a role, \
+shorten one, or paraphrase one, even if it seems like a reasonable abbreviation):
+{roles_block}
+
+Write AT LEAST 2 "Main" injects for EACH phase listed above (every phase needs its own real \
+decisions -- never leave one with only 1, and never skip one), each a realistic message a \
+participant would receive, tagged with the correct "phase" field from the list above. Each inject \
+has ONE decision question with exactly 3 options: one "Best" (score 10), one "Partial" \
+(score 5), one "Poor" (score 0), each with short feedback text explaining why. A "Poor" \
+option may chain into a short "Consequence" inject (triggers_inject) -- a "Best" or \
+"Partial" option should normally not (use "-").
+
+Return a JSON object in the exact same shape as before (top-level "injects" and \
+"consequence_injects" arrays, same fields as a Main/Consequence inject), containing ONLY the new \
+injects for the phase(s) listed above.
+"""
+
 
 def target_question_count(num_causes: int) -> int:
     """
@@ -259,6 +291,45 @@ def generate_scenario(
     if result is None or not result["injects"]:
         return None
 
+    # Final guarantee, not just a best-effort retry: the combined retry
+    # above shares one attempt across every problem at once (thin
+    # coverage AND malformed injects), so it can still come back having
+    # fixed one but not fully fixed the other. Rather than accepting
+    # "2 out of 4 phases covered" as a final answer, ask ONE more
+    # targeted follow-up for ONLY the phases still under the real
+    # minimum -- bounded to a single extra call, and it only ever ADDS
+    # injects for the missing phase(s), never touches the phases that
+    # already came back fine.
+    missing = _phases_below_minimum(result["injects"], phases)
+    if missing:
+        logger.warning("Scenario still missing coverage for %s after the retry -- requesting those phases directly", missing)
+        fill_prompt = _PHASE_FILL_TEMPLATE.format(
+            threat_label=threat_label,
+            incident_name=incident_name,
+            cause_name=cause_name,
+            phases=", ".join(missing),
+            roles_block=roles_block,
+        )
+        filled = _try_generate(fill_prompt)
+        if filled is not None:
+            filled_injects = _drop_malformed_injects(filled.get("injects", []))
+            # Keep only injects actually tagged with a phase we were
+            # missing -- a model occasionally drifts and rewrites a
+            # phase it already covered instead of just the gap.
+            filled_injects = [inj for inj in filled_injects if inj.get("phase") in missing]
+            if filled_injects:
+                result["injects"].extend(filled_injects)
+                result["consequence_injects"].extend(filled.get("consequence_injects", []))
+                if total_target is not None and len(result["injects"]) > total_target:
+                    result["injects"] = _trim_to_total(result["injects"], phases, total_target)
+        still_missing = _phases_below_minimum(result["injects"], phases)
+        if still_missing:
+            # The AI genuinely couldn't write real material for these
+            # phases even when asked directly twice -- log it so this is
+            # visible, but still return the real coverage we DO have
+            # rather than discarding a working scenario over it.
+            logger.warning("Scenario generation could not reach minimum coverage for %s even after the targeted follow-up", still_missing)
+
     for i, inj in enumerate(result["injects"], 1):
         inj["seq"] = i
 
@@ -374,12 +445,20 @@ def _trim_to_total(injects: list[dict], phases: list[str], total_target: int) ->
 
 
 def _has_minimum_per_phase(injects: list[dict], phases: list[str], minimum: int = 2) -> bool:
+    return not _phases_below_minimum(injects, phases, minimum)
+
+
+def _phases_below_minimum(injects: list[dict], phases: list[str], minimum: int = 2) -> list[str]:
+    """Which of the requested phases (in their original order) still
+    have fewer than `minimum` Main injects -- used both by the
+    combined-retry check above and by generate_scenario's final
+    targeted-fill guarantee."""
     counts = {p: 0 for p in phases}
     for inj in injects:
         phase = inj.get("phase")
         if phase in counts:
             counts[phase] += 1
-    return all(c >= minimum for c in counts.values())
+    return [p for p in phases if counts[p] < minimum]
 
 
 def _try_generate(prompt: str) -> dict | None:
