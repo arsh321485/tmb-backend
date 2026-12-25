@@ -116,9 +116,34 @@ has ONE decision question with exactly 3 options: one "Best" (score 10), one "Pa
 option may chain into a short "Consequence" inject (triggers_inject) -- a "Best" or \
 "Partial" option should normally not (use "-").
 
-Return a JSON object in the exact same shape as before (top-level "injects" and \
-"consequence_injects" arrays, same fields as a Main/Consequence inject), containing ONLY the new \
-injects for the phase(s) listed above.
+Return a JSON object shaped EXACTLY like this -- the same field names every time \
+(decision_question, options with option_text/score/rating, NOT a "decision": {{"Best": ...}} \
+shape, and never any other field names), containing ONLY the new injects for the phase(s) listed \
+above:
+
+{{
+  "injects": [
+    {{
+      "inject_id": "<short unique id, e.g. SC01-01>",
+      "type": "Main",
+      "phase": "<one of the phases you were asked to write just now>",
+      "seq": 1,
+      "title": "<short title>",
+      "target_role": "<one real role name from the list above>",
+      "inject_message": "<the message this person receives>",
+      "decision_id": "<short unique id, e.g. D-SC01-01>",
+      "decision_question": "<the question>",
+      "options": [
+        {{"option": "A", "option_text": "...", "score": 10, "rating": "Best", "feedback": "...", "triggers_inject": "-"}},
+        {{"option": "B", "option_text": "...", "score": 5, "rating": "Partial", "feedback": "...", "triggers_inject": "-"}},
+        {{"option": "C", "option_text": "...", "score": 0, "rating": "Poor", "feedback": "...", "triggers_inject": "<a Consequence inject_id, or ->"}}
+      ]
+    }}
+  ],
+  "consequence_injects": [
+    {{"inject_id": "<matches a triggers_inject above>", "type": "Consequence", "phase": "<phase>", "title": "<short title>", "target_role": "<real role name>", "inject_message": "<what happens because of the poor choice>"}}
+  ]
+}}
 """
 
 
