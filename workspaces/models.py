@@ -66,6 +66,49 @@ class Workspace(me.Document):
     meta = {"collection": "workspaces"}
 
 
+class TeamsWorkspace(me.Document):
+    """
+    One client's Microsoft Teams organization that has signed up for
+    TestMyPlan -- the Teams equivalent of Workspace above. Keyed by the
+    Azure AD tenant id (unique per organization, same role team_id plays
+    for Slack). There is no bot token to store yet (no real Teams bot
+    exists -- see accounts/views.py::teams_callback's docstring); this
+    only tracks that the organization itself has signed up, the same way
+    Workspace is created the instant Slack install succeeds, before any
+    Command Center setup happens.
+    """
+
+    tenant_id = me.StringField(required=True, unique=True)
+    tenant_name = me.StringField(required=False)
+
+    installed_by_email = me.StringField(required=False)
+    installed_by_name = me.StringField(required=False)
+    installed_at = me.DateTimeField(default=datetime.datetime.utcnow)
+
+    # Same paywall shape as Workspace, kept ready for when the real bot
+    # (and its own Command Center) exists -- not acted on anywhere yet.
+    paid = me.BooleanField(default=False)
+    plan_key = me.StringField(required=False)
+    entitled_modules = me.ListField(me.StringField(), default=list)
+    stripe_customer_id = me.StringField(required=False)
+    stripe_subscription_id = me.StringField(required=False)
+
+    meta = {"collection": "teams_workspaces"}
+
+
+def org_profile_key_for_tenant(tenant_id: str) -> str:
+    """
+    OrgProfile/PendingOrgProfile are keyed by a plain "team_id" string,
+    unique across the whole collection -- originally always a real Slack
+    team id. Prefixing a Teams tenant id before using it as that same key
+    keeps the two namespaces from ever colliding (a Slack team_id and an
+    Azure AD tenant id are both opaque strings with no guaranteed format
+    apart from each other), while still reusing the exact same model/
+    collection instead of a parallel one.
+    """
+    return f"msteams:{tenant_id}"
+
+
 def claim_onboarding(team_id: str) -> bool:
     """
     Atomically marks this workspace's onboarding as done, returning True
