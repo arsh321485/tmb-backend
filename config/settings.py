@@ -175,15 +175,6 @@ SLACK_CHATBOT_REDIRECT_URI = config(
 )
 SLACK_CHATBOT_SIGNING_SECRET = config("SLACK_CHATBOT_SIGNING_SECRET", default="")
 
-# --- Microsoft Teams (Azure AD) OAuth ---
-TEAMS_CLIENT_ID = config("TEAMS_CLIENT_ID", default="")
-TEAMS_CLIENT_SECRET = config("TEAMS_CLIENT_SECRET", default="")
-TEAMS_TENANT_ID = config("TEAMS_TENANT_ID", default="common")
-TEAMS_REDIRECT_URI = config(
-    "TEAMS_REDIRECT_URI", default=f"{BACKEND_URL}/api/auth/teams/callback/"
-)
-TEAMS_SCOPES = config("TEAMS_SCOPES", default="openid email profile User.Read")
-
 # --- MongoDB (used directly via mongoengine for app data: users, oauth accounts) ---
 MONGO_HOST = config("MONGO_HOST", default="mongodb://localhost:27017")
 MONGO_DB_NAME = config("MONGO_DB_NAME", default="tmb_backend")
