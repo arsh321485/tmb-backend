@@ -8,7 +8,7 @@ from django.views.decorators.http import require_GET
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from .models import SlackAccount, User
+from .models import SlackAccount, TeamsAccount, User
 from workspaces.models import Workspace
 
 
@@ -255,6 +255,38 @@ def _attach_pending_org_profile(request, team_id: str) -> None:
     pending.delete()
 
 
+def _attach_pending_org_profile_for_teams(request, tenant_id: str) -> None:
+    """
+    Teams equivalent of _attach_pending_org_profile above -- same
+    PendingOrgProfile row, same website form, just copied into OrgProfile
+    under the tenant's own prefixed key (workspaces.models.
+    org_profile_key_for_tenant) instead of a Slack team_id.
+    """
+    token = request.session.pop("pending_profile_token", None)
+    if not token:
+        return
+
+    from cards.models_v2 import OrgProfile, PendingOrgProfile
+    from workspaces.models import org_profile_key_for_tenant
+
+    pending = PendingOrgProfile.objects(token=token).first()
+    if pending is None:
+        return
+
+    team_id = org_profile_key_for_tenant(tenant_id)
+    profile = OrgProfile.objects(team_id=team_id).first() or OrgProfile(team_id=team_id)
+    profile.org_name = pending.org_name
+    profile.industry = pending.industry
+    profile.sub_industry = pending.sub_industry
+    profile.company_size = pending.company_size
+    profile.website_url = pending.website_url
+    profile.regions = list(pending.regions)
+    profile.regulations = list(pending.regulations)
+    profile.save()
+
+    pending.delete()
+
+
 def _send_paywall_card(team_id: str, bot_token: str, installer_slack_user_id: str | None = None) -> None:
     """
     Replaces the old straight-to-Command-Center onboarding for a
@@ -291,6 +323,143 @@ def _send_real_welcome_card(team_id: str, bot_token: str, installer_slack_user_i
         import logging
 
         logging.getLogger(__name__).exception("Failed to post Welcome card for team %s", team_id)
+
+
+# ---------------------------------------------------------------------------
+# Microsoft Teams (Azure AD) OAuth
+# ---------------------------------------------------------------------------
+
+
+def _teams_authorize_url():
+    return (
+        f"https://login.microsoftonline.com/{settings.TEAMS_TENANT_ID}"
+        "/oauth2/v2.0/authorize"
+    )
+
+
+def _teams_token_url():
+    return (
+        f"https://login.microsoftonline.com/{settings.TEAMS_TENANT_ID}"
+        "/oauth2/v2.0/token"
+    )
+
+
+TEAMS_USERINFO_URL = "https://graph.microsoft.com/oidc/userinfo"
+
+
+@require_GET
+def teams_login(request):
+    """
+    Step 1: send the browser to Microsoft's consent screen. This is what
+    the "Sign up with Microsoft Teams" button on the website links to --
+    same role as slack_login above, carrying the Organization Details
+    form (profile_token) through the same way.
+    """
+    state = secrets.token_urlsafe(24)
+    request.session["teams_oauth_state"] = state
+
+    profile_token = request.GET.get("profile_token")
+    if profile_token:
+        request.session["pending_profile_token"] = profile_token
+
+    params = {
+        "client_id": settings.TEAMS_CLIENT_ID,
+        "response_type": "code",
+        "redirect_uri": settings.TEAMS_REDIRECT_URI,
+        "response_mode": "query",
+        "scope": settings.TEAMS_SCOPES,
+        "state": state,
+    }
+    return HttpResponseRedirect(f"{_teams_authorize_url()}?{urlencode(params)}")
+
+
+@require_GET
+def teams_callback(request):
+    """
+    Step 2: Microsoft redirects here with ?code=...&state=...
+
+    Mirrors slack_callback's real shape as closely as Microsoft's own
+    sign-in flow allows: exchanges the code, identifies the signing-in
+    user AND their organization (Azure AD tenant), creates a real
+    TeamsWorkspace for a brand-new tenant the same instant Slack creates
+    a Workspace, and attaches the Organization Details form the same way.
+
+    One real difference from Slack, by necessity, not by choice: this is
+    Microsoft identity sign-in (OIDC), not an "Add to Teams" bot install
+    -- there is no Microsoft Teams bot registered yet (needs a real Azure
+    Bot resource + Teams app manifest, which only a human can set up in
+    Microsoft's own portals). So unlike slack_callback, nothing gets
+    posted into Teams here yet -- there is nowhere to post it. This still
+    does everything on OUR side that can be done for real today (saving
+    the org's real profile, creating its real record) so that work isn't
+    repeated once the bot itself exists.
+    """
+    error = request.GET.get("error")
+    if error:
+        return _redirect_to_frontend(error=error)
+
+    code = request.GET.get("code")
+    state = request.GET.get("state")
+    expected_state = request.session.pop("teams_oauth_state", None)
+    if not code or not state or state != expected_state:
+        return _redirect_to_frontend(error="invalid_state")
+
+    token_resp = requests.post(
+        _teams_token_url(),
+        data={
+            "client_id": settings.TEAMS_CLIENT_ID,
+            "client_secret": settings.TEAMS_CLIENT_SECRET,
+            "code": code,
+            "redirect_uri": settings.TEAMS_REDIRECT_URI,
+            "grant_type": "authorization_code",
+            "scope": settings.TEAMS_SCOPES,
+        },
+        timeout=10,
+    ).json()
+
+    access_token = token_resp.get("access_token")
+    if not access_token:
+        return _redirect_to_frontend(error="teams_token_exchange_failed")
+
+    userinfo = requests.get(
+        TEAMS_USERINFO_URL,
+        headers={"Authorization": f"Bearer {access_token}"},
+        timeout=10,
+    ).json()
+
+    email = userinfo.get("email") or userinfo.get("preferred_username")
+    if not email:
+        return _redirect_to_frontend(error="teams_email_missing")
+
+    tenant_id = userinfo.get("tid") or settings.TEAMS_TENANT_ID
+    display_name = userinfo.get("name", "")
+
+    user = _get_or_create_user(email, display_name)
+    user.name = user.name or display_name
+    user.teams_account = TeamsAccount(
+        aad_object_id=userinfo.get("sub", ""),
+        tenant_id=tenant_id,
+        access_token=access_token,
+        refresh_token=token_resp.get("refresh_token"),
+    )
+    user.save()
+
+    from workspaces.models import TeamsWorkspace
+
+    existing_org = TeamsWorkspace.objects(tenant_id=tenant_id).first()
+    is_new_org = existing_org is None
+    org = existing_org or TeamsWorkspace(tenant_id=tenant_id)
+    org.tenant_name = org.tenant_name or email.split("@")[-1]
+    org.installed_by_email = email
+    org.installed_by_name = display_name
+    org.save()
+
+    _log_user_in(request, user)
+
+    if is_new_org:
+        _attach_pending_org_profile_for_teams(request, tenant_id)
+
+    return _redirect_to_frontend()
 
 
 # ---------------------------------------------------------------------------
@@ -345,5 +514,6 @@ def me(request):
             "name": user.name,
             "avatar_url": user.avatar_url,
             "has_slack": bool(user.slack_account),
+            "has_teams": bool(user.teams_account),
         }
     )
